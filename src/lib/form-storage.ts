@@ -14,6 +14,9 @@ export interface FormState {
   openAnswer: string
   step: 'identification' | 'likert' | 'open'
   likertIndex: number
+  /** uuid gerado no cliente ao chegar na etapa aberta - reenviado em cada
+   * retry para o servidor deduplicar (ver /api/submit). */
+  clientId?: string
 }
 
 const SESSION_KEY = 'dreg_form_v1'

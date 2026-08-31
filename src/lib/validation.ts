@@ -13,6 +13,10 @@ export const answersSchema = z
 
 export const submitSchema = z.object({
   sessionSlug: z.string().min(1, 'Sessao obrigatoria.'),
+  // Gerado no cliente e reenviado em cada tentativa de retry - permite ao
+  // servidor detectar reenvio duplicado e devolver o registro existente
+  // em vez de criar outro (ver /api/submit e responses.client_id).
+  clientId: z.string().uuid().optional(),
   name: z.string().trim().min(2, 'Informe seu nome completo.').max(200),
   email: z.string().trim().email('E-mail invalido.').max(200),
   whatsapp: z

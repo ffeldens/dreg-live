@@ -12,9 +12,10 @@ import {
   markResponded,
   saveFormState,
 } from '@/lib/form-storage'
+import { submitWithRetry } from '@/lib/submit-with-retry'
 import { IdentificationStep, type IdentificationValues } from './IdentificationStep'
 import { LikertStep } from './LikertStep'
-import { OpenStep } from './OpenStep'
+import { OpenStep, type SubmitStatus } from './OpenStep'
 import { ClosedNotice } from './ClosedNotice'
 import { DuplicateWarning } from './DuplicateWarning'
 
@@ -45,9 +46,18 @@ export function FormFlow() {
   const [answers, setAnswers] = useState<Record<string, number>>({})
   const [likertIndex, setLikertIndex] = useState(0)
   const [openAnswer, setOpenAnswer] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const [submitStatus, setSubmitStatus] = useState<SubmitStatus>('idle')
+  const [submitAttempt, setSubmitAttempt] = useState(0)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [clientId, setClientId] = useState<string | null>(null)
   const restoredRef = useRef(false)
+  const unmountedRef = useRef(false)
+
+  useEffect(() => {
+    return () => {
+      unmountedRef.current = true
+    }
+  }, [])
 
   // Carrega a sessao ativa e restaura estado salvo (sessionStorage).
   useEffect(() => {
@@ -85,6 +95,7 @@ export function FormFlow() {
           setOpenAnswer(saved.openAnswer)
           setLikertIndex(saved.likertIndex)
           setPhase(saved.step)
+          if (saved.clientId) setClientId(saved.clientId)
           return
         }
 
@@ -165,6 +176,11 @@ export function FormFlow() {
   }
 
   function handleOpenBack() {
+    // Volta pra editar respostas: o payload vai mudar, entao descarta o
+    // client_id da tentativa anterior - o proximo envio precisa de um id novo.
+    setClientId(null)
+    setSubmitStatus('idle')
+    setSubmitError(null)
     setLikertIndex(QUESTIONS.length - 1)
     setPhase('likert')
   }
@@ -172,42 +188,67 @@ export function FormFlow() {
   async function handleOpenSubmit(value: string) {
     if (!session) return
     setOpenAnswer(value)
-    setSubmitting(true)
+    setSubmitStatus('sending')
+    setSubmitAttempt(0)
     setSubmitError(null)
 
-    try {
-      const res = await fetch('/api/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionSlug: session.slug,
-          name: identification.name,
-          email: identification.email,
-          whatsapp: identification.whatsapp,
-          company: identification.company,
-          role: identification.role,
-          consent: identification.consent,
-          answers,
-          openAnswer: value,
-        }),
-      })
+    // Reaproveita o client_id de uma tentativa anterior (retry manual apos
+    // falha, ou retomada apos reload) - so gera um novo na primeira vez
+    // deste ciclo de envio. Isso e o que torna o retry idempotente.
+    const effectiveClientId = clientId ?? crypto.randomUUID()
+    if (!clientId) setClientId(effectiveClientId)
 
-      const data = await res.json()
+    const payload = {
+      sessionSlug: session.slug,
+      name: identification.name,
+      email: identification.email,
+      whatsapp: identification.whatsapp,
+      company: identification.company,
+      role: identification.role,
+      consent: identification.consent,
+      answers,
+      openAnswer: value,
+      clientId: effectiveClientId,
+    }
 
-      if (!res.ok) {
-        setSubmitError(data?.error || 'Não foi possível enviar. Tente novamente.')
-        setSubmitting(false)
-        return
-      }
+    // Persiste antes de enviar: se a pagina fechar/recarregar no meio do
+    // retry, a proxima visita retoma com o mesmo client_id (sem duplicar).
+    saveFormState({
+      sessionSlug: session.slug,
+      name: identification.name,
+      email: identification.email,
+      whatsapp: identification.whatsapp,
+      company: identification.company,
+      role: identification.role,
+      consent: identification.consent,
+      answers,
+      openAnswer: value,
+      step: 'open',
+      likertIndex,
+      clientId: effectiveClientId,
+    })
 
+    const result = await submitWithRetry({
+      payload,
+      onAttempt: (i) => {
+        if (!unmountedRef.current) setSubmitAttempt(i)
+      },
+      isCancelled: () => unmountedRef.current,
+    })
+
+    if (unmountedRef.current) return
+
+    if (result.status === 'success') {
       markResponded(session.slug)
       clearFormState()
-      router.push(`/resultado/${data.id}`)
-    } catch (err) {
-      console.error('[FormFlow] erro ao enviar:', err)
-      setSubmitError('Falha de conexão. Verifique o wi-fi e tente novamente.')
-      setSubmitting(false)
+      router.push(`/resultado/${result.data.id}`)
+      return
     }
+
+    if (result.status === 'cancelled') return
+
+    setSubmitError(result.error)
+    setSubmitStatus('failed')
   }
 
   if (phase === 'loading') {
@@ -255,7 +296,8 @@ export function FormFlow() {
   return (
     <OpenStep
       initial={openAnswer}
-      submitting={submitting}
+      status={submitStatus}
+      attempt={submitAttempt}
       errorMessage={submitError}
       onSubmit={handleOpenSubmit}
       onBack={handleOpenBack}

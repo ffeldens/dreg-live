@@ -1,10 +1,32 @@
 import { NextResponse } from 'next/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { submitSchema } from '@/lib/validation'
 import { computeScores } from '@/lib/scoring'
 import { getSupabaseAdminClient } from '@/lib/supabase/admin'
 import { sendResultEmail } from '@/lib/email'
 
 export const runtime = 'nodejs'
+
+/** Busca uma resposta ja gravada com este client_id (retry idempotente). */
+async function findResponseByClientId(supabase: SupabaseClient, clientId: string) {
+  const { data } = await supabase
+    .from('responses')
+    .select('id, score_overall, score_d, score_r, score_e, score_g, bottleneck, email_sent')
+    .eq('client_id', clientId)
+    .maybeSingle()
+
+  if (!data) return null
+  return {
+    id: data.id,
+    emailSent: data.email_sent,
+    scoreOverall: data.score_overall,
+    scoreD: data.score_d,
+    scoreR: data.score_r,
+    scoreE: data.score_e,
+    scoreG: data.score_g,
+    bottleneck: data.bottleneck,
+  }
+}
 
 export async function POST(req: Request) {
   let body: unknown
@@ -50,6 +72,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Esta sessao esta fechada.' }, { status: 409 })
   }
 
+  // Idempotencia: se o cliente ja reenviou este client_id antes (retry apos
+  // timeout/queda de rede sem ver a resposta), devolve o registro existente
+  // em vez de duplicar. Ver supabase/schema.sql (responses.client_id, index
+  // unico) e src/components/form/FormFlow.tsx (retryComBackoff).
+  if (input.clientId) {
+    const existing = await findResponseByClientId(supabase, input.clientId)
+    if (existing) {
+      return NextResponse.json({ ...existing, deduped: true })
+    }
+  }
+
   const { data: response, error: insertError } = await supabase
     .from('responses')
     .insert({
@@ -62,11 +95,22 @@ export async function POST(req: Request) {
       score_e: scores.scoreE,
       score_g: scores.scoreG,
       bottleneck: scores.bottleneck,
+      client_id: input.clientId ?? null,
     })
     .select('id')
     .single()
 
   if (insertError || !response) {
+    // 23505 = unique_violation no Postgres. Se foi o client_id que colidiu,
+    // e porque duas tentativas do mesmo envio correram quase juntas (corrida
+    // de retry) - a outra ja gravou, entao devolvemos o registro dela em vez
+    // de erro. Qualquer outra causa de erro segue como falha real.
+    if (insertError?.code === '23505' && input.clientId) {
+      const existing = await findResponseByClientId(supabase, input.clientId)
+      if (existing) {
+        return NextResponse.json({ ...existing, deduped: true })
+      }
+    }
     console.error('[api/submit] Erro ao gravar resposta:', insertError)
     return NextResponse.json({ error: 'Erro ao gravar resposta.' }, { status: 500 })
   }

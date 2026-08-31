@@ -4,25 +4,30 @@ import { useState } from 'react'
 import { OPEN_QUESTION } from '@/lib/questions'
 import { ProgressBar } from './ProgressBar'
 
+export type SubmitStatus = 'idle' | 'sending' | 'failed'
+
 interface Props {
   initial: string
-  submitting: boolean
+  status: SubmitStatus
+  /** numero da tentativa atual (0-based) enquanto status === 'sending'. */
+  attempt: number
   errorMessage: string | null
   onSubmit: (openAnswer: string) => void
   onBack: () => void
 }
 
-export function OpenStep({ initial, submitting, errorMessage, onSubmit, onBack }: Props) {
+export function OpenStep({ initial, status, attempt, errorMessage, onSubmit, onBack }: Props) {
   const [value, setValue] = useState(initial)
   const [touched, setTouched] = useState(false)
 
   const trimmed = value.trim()
   const valid = trimmed.length >= OPEN_QUESTION.minLength && trimmed.length <= OPEN_QUESTION.maxLength
+  const sending = status === 'sending'
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (!valid || submitting) return
+    if (!valid || sending) return
     onSubmit(trimmed)
   }
 
@@ -39,25 +44,38 @@ export function OpenStep({ initial, submitting, errorMessage, onSubmit, onBack }
           maxLength={OPEN_QUESTION.maxLength}
           value={value}
           onChange={(e) => setValue(e.target.value)}
+          disabled={sending}
           autoFocus
         />
         <div className="mt-1.5 flex justify-end text-xs text-mute">
           {value.length}/{OPEN_QUESTION.maxLength}
         </div>
 
-        {touched && !valid && (
+        {touched && status === 'idle' && !valid && (
           <p className="mt-2 text-sm text-brand-vivid">Escreva pelo menos alguns caracteres.</p>
         )}
-        {errorMessage && <p className="mt-2 text-sm text-brand-vivid">{errorMessage}</p>}
+
+        {sending && (
+          <div className="mt-3 rounded-lg border border-brand/40 bg-brand/10 px-4 py-3 text-center">
+            <p className="text-sm font-semibold text-paper">
+              {attempt === 0 ? 'Enviando...' : `Tentando de novo (${attempt}/3)...`}
+            </p>
+            <p className="mt-0.5 text-xs text-paper/70">Não feche nem atualize a página.</p>
+          </div>
+        )}
+
+        {status === 'failed' && errorMessage && (
+          <p className="mt-2 text-sm text-brand-vivid">{errorMessage}</p>
+        )}
 
         <div className="mt-auto flex flex-col gap-3 pt-6">
-          <button type="submit" className="btn-primary w-full" disabled={submitting}>
-            {submitting ? 'Enviando...' : 'Ver meu diagnóstico'}
+          <button type="submit" className="btn-primary w-full" disabled={sending}>
+            {sending ? 'Enviando...' : status === 'failed' ? 'Tentar novamente' : 'Ver meu diagnóstico'}
           </button>
           <button
             type="button"
             onClick={onBack}
-            disabled={submitting}
+            disabled={sending}
             className="self-center text-sm font-medium text-mute hover:text-paper"
           >
             ← Voltar

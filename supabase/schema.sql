@@ -55,11 +55,20 @@ create table if not exists responses (
   bottleneck text not null check (bottleneck in ('D', 'R', 'E', 'G')),
   hidden boolean not null default false,   -- admin pode ocultar da nuvem/telao
   email_sent boolean not null default false,
+  client_id uuid,                      -- gerado no cliente p/ retry idempotente (ver /api/submit)
   created_at timestamptz not null default now()
 );
 
 create index if not exists responses_session_created_idx
   on responses (session_id, created_at desc);
+
+-- client_id evita duplicidade em retry do formulario: se o mesmo client_id
+-- reenviar (rede caiu antes da resposta chegar ao navegador), o servidor
+-- devolve o registro ja existente em vez de criar outro. NULL nao conflita
+-- consigo mesmo (index unico do Postgres ignora NULLs), entao respostas
+-- antigas sem client_id continuam validas.
+create unique index if not exists responses_client_id_key
+  on responses (client_id);
 
 alter table responses enable row level security;
 
