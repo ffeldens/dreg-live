@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { isRetryableStatus, RETRY_DELAYS_MS } from './submit-with-retry'
 
 describe('isRetryableStatus', () => {
-  it('tenta de novo em 5xx e falha de rede (status 0)', () => {
+  it('tenta de novo em 5xx, falha de rede (status 0) e 429 (rate limit)', () => {
     expect(isRetryableStatus(500)).toBe(true)
     expect(isRetryableStatus(502)).toBe(true)
     expect(isRetryableStatus(503)).toBe(true)
     expect(isRetryableStatus(0)).toBe(true)
+    expect(isRetryableStatus(429)).toBe(true)
   })
 
-  it('nao tenta de novo em erro de validacao/negocio (4xx)', () => {
+  it('nao tenta de novo em erro de validacao/negocio (4xx, exceto 429)', () => {
     expect(isRetryableStatus(400)).toBe(false)
     expect(isRetryableStatus(401)).toBe(false)
     expect(isRetryableStatus(404)).toBe(false)

@@ -27,10 +27,11 @@ type AttemptOutcome =
   | { ok: true; data: SubmitResult }
   | { ok: false; error: string; retryable: boolean }
 
-/** 5xx e falhas de rede/timeout sao tentadas de novo; 4xx (erro real de
- * validacao/negocio) nao - reenviar nao vai resolver. */
+/** 5xx, falha de rede/timeout e 429 (rate limit) sao tentados de novo - o
+ * backoff de 2s/5s/10s da tempo da janela de limite liberar sozinha.
+ * Outros 4xx (erro real de validacao/negocio) nao tentam de novo. */
 export function isRetryableStatus(status: number): boolean {
-  return status >= 500 || status === 0
+  return status >= 500 || status === 0 || status === 429
 }
 
 async function attemptOnce(payload: unknown): Promise<AttemptOutcome> {

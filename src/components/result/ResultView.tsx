@@ -4,6 +4,15 @@ import { formatScore, maturityLabel } from '@/lib/scoring'
 import { DIAGNOSIS_COPY, FULL_DIAGNOSIS_URL } from '@/lib/diagnosis-copy'
 import type { Stage } from '@/lib/questions'
 
+export interface RoomAverage {
+  respondents: number
+  overall: number
+  d: number
+  r: number
+  e: number
+  g: number
+}
+
 export interface ResultViewProps {
   scoreOverall: number
   scoreD: number
@@ -12,6 +21,9 @@ export interface ResultViewProps {
   scoreG: number
   bottleneck: Stage
   emailSent: boolean
+  /** null quando a sessao tem poucos respondentes (< 3) - nesse caso a
+   * comparacao fica oculta em vez de expor o resultado de 1-2 pessoas. */
+  roomAverage?: RoomAverage | null
 }
 
 export function ResultView({
@@ -22,6 +34,7 @@ export function ResultView({
   scoreG,
   bottleneck,
   emailSent,
+  roomAverage,
 }: ResultViewProps) {
   const copy = DIAGNOSIS_COPY[bottleneck]
 
@@ -36,6 +49,14 @@ export function ResultView({
           <span className="text-2xl text-mute">/10</span>
         </div>
         <p className="mt-1 text-base font-semibold text-paper">{maturityLabel(scoreOverall)}</p>
+        {roomAverage && (
+          <p className="mt-2 text-sm text-mute">
+            Você <span className="font-semibold text-paper">{formatScore(scoreOverall)}</span> ·
+            {' '}sala <span className="font-semibold text-paper">{formatScore(roomAverage.overall)}</span>
+            {' '}
+            <span className="text-xs">({roomAverage.respondents} respondentes)</span>
+          </p>
+        )}
       </div>
 
       <div className="rounded-card border border-ink-line bg-ink-card p-5">
@@ -45,6 +66,11 @@ export function ResultView({
           scoreE={scoreE}
           scoreG={scoreG}
           bottleneck={bottleneck}
+          roomScores={
+            roomAverage
+              ? { D: roomAverage.d, R: roomAverage.r, E: roomAverage.e, G: roomAverage.g }
+              : undefined
+          }
         />
       </div>
 

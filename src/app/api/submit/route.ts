@@ -4,6 +4,7 @@ import { submitSchema } from '@/lib/validation'
 import { computeScores } from '@/lib/scoring'
 import { getSupabaseAdminClient } from '@/lib/supabase/admin'
 import { sendResultEmail } from '@/lib/email'
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 
@@ -29,6 +30,17 @@ async function findResponseByClientId(supabase: SupabaseClient, clientId: string
 }
 
 export async function POST(req: Request) {
+  // Anti-abuso leve - ver lib/rate-limit.ts para o porque do limite ser
+  // alto (plateia inteira pode compartilhar 1 IP no wi-fi do evento).
+  const ip = getClientIp(req)
+  const rateLimit = checkRateLimit(ip)
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: 'Muitos envios em pouco tempo. Aguarde um momento e tente de novo.' },
+      { status: 429, headers: { 'Retry-After': String(rateLimit.retryAfterSeconds ?? 60) } },
+    )
+  }
+
   let body: unknown
   try {
     body = await req.json()

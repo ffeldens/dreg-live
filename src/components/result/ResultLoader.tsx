@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
-import { ResultView } from './ResultView'
+import { ResultView, type RoomAverage } from './ResultView'
 import type { Stage } from '@/lib/questions'
+
+const MIN_RESPONDENTS_FOR_ROOM_AVERAGE = 3
 
 interface ResponseRow {
   id: string
+  session_id: string
   score_overall: number
   score_d: number
   score_r: number
@@ -19,7 +22,34 @@ interface ResponseRow {
 type State =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; data: ResponseRow }
+  | { status: 'ready'; data: ResponseRow; roomAverage: RoomAverage | null }
+
+/** Media da sala (mesma sessao), lida da mesma fonte anonima que o telao
+ * (`responses` via chave anon) - sem nenhum dado pessoal envolvido. Se a
+ * sessao tiver poucos respondentes, oculta a comparacao (evita expor o
+ * resultado de 1-2 pessoas disfarcado de "media da sala"). */
+async function fetchRoomAverage(sessionId: string, excludeId: string): Promise<RoomAverage | null> {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase
+    .from('responses')
+    .select('score_overall, score_d, score_r, score_e, score_g')
+    .eq('session_id', sessionId)
+    .eq('hidden', false)
+
+  if (error || !data || data.length < MIN_RESPONDENTS_FOR_ROOM_AVERAGE) return null
+
+  const avg = (key: keyof (typeof data)[number]) =>
+    data.reduce((sum, r) => sum + Number(r[key]), 0) / data.length
+
+  return {
+    respondents: data.length,
+    overall: avg('score_overall'),
+    d: avg('score_d'),
+    r: avg('score_r'),
+    e: avg('score_e'),
+    g: avg('score_g'),
+  }
+}
 
 export function ResultLoader({ id }: { id: string }) {
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -32,7 +62,9 @@ export function ResultLoader({ id }: { id: string }) {
         const supabase = getSupabaseBrowserClient()
         const { data, error } = await supabase
           .from('responses')
-          .select('id, score_overall, score_d, score_r, score_e, score_g, bottleneck, email_sent')
+          .select(
+            'id, session_id, score_overall, score_d, score_r, score_e, score_g, bottleneck, email_sent',
+          )
           .eq('id', id)
           .maybeSingle()
 
@@ -43,7 +75,11 @@ export function ResultLoader({ id }: { id: string }) {
           return
         }
 
-        setState({ status: 'ready', data: data as ResponseRow })
+        const responseData = data as ResponseRow
+        const roomAverage = await fetchRoomAverage(responseData.session_id, responseData.id)
+        if (cancelled) return
+
+        setState({ status: 'ready', data: responseData, roomAverage })
       } catch {
         if (!cancelled) {
           setState({
@@ -76,7 +112,7 @@ export function ResultLoader({ id }: { id: string }) {
     )
   }
 
-  const { data } = state
+  const { data, roomAverage } = state
   return (
     <ResultView
       scoreOverall={data.score_overall}
@@ -86,6 +122,7 @@ export function ResultLoader({ id }: { id: string }) {
       scoreG={data.score_g}
       bottleneck={data.bottleneck}
       emailSent={data.email_sent}
+      roomAverage={roomAverage}
     />
   )
 }
