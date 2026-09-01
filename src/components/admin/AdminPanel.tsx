@@ -10,6 +10,11 @@ interface SessionRow {
   title: string
   is_open: boolean
   is_active: boolean
+  audience_type: string | null
+  city: string | null
+  event_date: string | null
+  client_name: string | null
+  in_benchmark: boolean
   created_at: string
   respondents: number
   emailPending: number
@@ -31,7 +36,12 @@ export function AdminPanel() {
   const [loading, setLoading] = useState(true)
   const [newSlug, setNewSlug] = useState('')
   const [newTitle, setNewTitle] = useState('')
+  const [newAudienceType, setNewAudienceType] = useState('')
+  const [newCity, setNewCity] = useState('')
+  const [newEventDate, setNewEventDate] = useState('')
+  const [newClientName, setNewClientName] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [compareB, setCompareB] = useState<string>('benchmark')
   const [responses, setResponses] = useState<ResponseRow[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -90,9 +100,24 @@ export function AdminPanel() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
     if (!newSlug.trim() || !newTitle.trim()) return
-    await runAction('create', { slug: newSlug.trim(), title: newTitle.trim() })
+    await runAction('create', {
+      slug: newSlug.trim(),
+      title: newTitle.trim(),
+      audienceType: newAudienceType.trim(),
+      city: newCity.trim(),
+      eventDate: newEventDate || undefined,
+      clientName: newClientName.trim() || undefined,
+    })
     setNewSlug('')
     setNewTitle('')
+    setNewAudienceType('')
+    setNewCity('')
+    setNewEventDate('')
+    setNewClientName('')
+  }
+
+  async function toggleBenchmark(sessionId: string, inBenchmark: boolean) {
+    await runAction('set-benchmark', { sessionId, inBenchmark })
   }
 
   async function handleResend(sessionId: string) {
@@ -150,60 +175,118 @@ export function AdminPanel() {
       {/* Criar sessao */}
       <section className="rounded-card border border-ink-line bg-ink-card p-5">
         <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-mute">Nova sessão</h2>
-        <form onSubmit={handleCreate} className="flex flex-col gap-3 sm:flex-row">
-          <input
-            className="field-input"
-            placeholder="slug (ex.: sales-club-set-2026)"
-            value={newSlug}
-            onChange={(e) => setNewSlug(e.target.value)}
-          />
-          <input
-            className="field-input"
-            placeholder="Título exibido no telão"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
-          <button type="submit" className="btn-primary shrink-0" disabled={busy === 'create'}>
-            Criar
+        <form onSubmit={handleCreate} className="flex flex-col gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input
+              className="field-input"
+              placeholder="slug (ex.: sales-club-set-2026)"
+              value={newSlug}
+              onChange={(e) => setNewSlug(e.target.value)}
+            />
+            <input
+              className="field-input"
+              placeholder="Título exibido no telão"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input
+              className="field-input"
+              placeholder="Público (ex.: lojistas, sócios) *"
+              value={newAudienceType}
+              onChange={(e) => setNewAudienceType(e.target.value)}
+            />
+            <input
+              className="field-input"
+              placeholder="Cidade *"
+              value={newCity}
+              onChange={(e) => setNewCity(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input
+              type="date"
+              className="field-input"
+              value={newEventDate}
+              onChange={(e) => setNewEventDate(e.target.value)}
+            />
+            <input
+              className="field-input"
+              placeholder="Cliente/empresa (opcional)"
+              value={newClientName}
+              onChange={(e) => setNewClientName(e.target.value)}
+            />
+          </div>
+          <p className="text-xs text-mute">
+            * Público e cidade são obrigatórios (viram os cortes do benchmark) - só ficam
+            opcionais em sessões de teste (<code>teste-</code>...).
+          </p>
+          <button type="submit" className="btn-primary self-start" disabled={busy === 'create'}>
+            Criar sessão
           </button>
         </form>
       </section>
 
       {/* Lista de sessoes */}
       <section className="rounded-card border border-ink-line bg-ink-card p-5">
-        <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-mute">Sessões</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-mute">Sessões</h2>
+          <a href="/benchmark" className="text-xs font-semibold text-brand-vivid hover:underline">
+            Ver benchmark acumulado →
+          </a>
+        </div>
         {loading ? (
           <p className="text-sm text-mute">Carregando...</p>
         ) : sessions.length === 0 ? (
           <p className="text-sm text-mute">Nenhuma sessão criada ainda.</p>
         ) : (
           <div className="flex flex-col gap-2">
-            {sessions.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => setSelectedId(s.id)}
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-left transition-colors ${
-                  s.id === selectedId
-                    ? 'border-brand-vivid bg-brand/10'
-                    : 'border-ink-line hover:border-brand/50'
-                }`}
-              >
-                <div>
-                  <p className="text-sm font-semibold text-paper">
-                    {s.title}{' '}
-                    {s.is_active && (
-                      <span className="ml-1 rounded bg-brand-vivid px-1.5 py-0.5 text-[0.65rem] font-bold uppercase text-paper-pure">
-                        ativa
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-xs text-mute">
-                    {s.slug} · {s.respondents} respostas · {s.emailPending} e-mails pendentes ·{' '}
-                    {s.is_open ? 'aberta' : 'fechada'}
-                  </p>
+            {sessions.map((s) => {
+              const metaParts = [s.audience_type, s.city, s.event_date, s.client_name].filter(
+                Boolean,
+              )
+              return (
+                <div
+                  key={s.id}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 transition-colors ${
+                    s.id === selectedId
+                      ? 'border-brand-vivid bg-brand/10'
+                      : 'border-ink-line hover:border-brand/50'
+                  }`}
+                >
+                  <button onClick={() => setSelectedId(s.id)} className="min-w-0 flex-1 text-left">
+                    <p className="text-sm font-semibold text-paper">
+                      {s.title}{' '}
+                      {s.is_active && (
+                        <span className="ml-1 rounded bg-brand-vivid px-1.5 py-0.5 text-[0.65rem] font-bold uppercase text-paper-pure">
+                          ativa
+                        </span>
+                      )}
+                      {!s.in_benchmark && (
+                        <span className="ml-1 rounded bg-ink-line px-1.5 py-0.5 text-[0.65rem] font-bold uppercase text-mute">
+                          fora do benchmark
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-mute">
+                      {s.slug} · {s.respondents} respostas · {s.emailPending} e-mails pendentes ·{' '}
+                      {s.is_open ? 'aberta' : 'fechada'}
+                      {metaParts.length > 0 && <> · {metaParts.join(' · ')}</>}
+                    </p>
+                  </button>
+                  <label className="flex shrink-0 items-center gap-1.5 text-xs text-mute">
+                    <input
+                      type="checkbox"
+                      checked={s.in_benchmark}
+                      onChange={(e) => toggleBenchmark(s.id, e.target.checked)}
+                      className="h-3.5 w-3.5 accent-brand-vivid"
+                    />
+                    no benchmark
+                  </label>
                 </div>
-              </button>
-            ))}
+              )
+            })}
           </div>
         )}
       </section>
@@ -263,6 +346,33 @@ export function AdminPanel() {
             >
               Limpar sessões de teste
             </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ink-line pt-4">
+            <span className="text-xs font-semibold uppercase tracking-wide text-mute">
+              Comparar com
+            </span>
+            <select
+              className="field-input w-auto"
+              value={compareB}
+              onChange={(e) => setCompareB(e.target.value)}
+            >
+              <option value="benchmark">Benchmark acumulado</option>
+              {sessions
+                .filter((s) => s.id !== selectedSession.id)
+                .map((s) => (
+                  <option key={s.id} value={s.slug}>
+                    {s.title} ({s.slug})
+                  </option>
+                ))}
+            </select>
+            <a
+              href={`/comparar?a=${encodeURIComponent(selectedSession.slug)}&b=${encodeURIComponent(compareB)}`}
+              target="_blank"
+              className="btn-secondary"
+            >
+              Abrir comparativo →
+            </a>
           </div>
         </section>
       )}

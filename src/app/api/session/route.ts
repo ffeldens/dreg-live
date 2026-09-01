@@ -46,10 +46,15 @@ export async function GET() {
 }
 
 interface SessionActionBody {
-  action: 'create' | 'open' | 'close' | 'select' | 'clear-test'
+  action: 'create' | 'open' | 'close' | 'select' | 'clear-test' | 'set-benchmark'
   slug?: string
   title?: string
   sessionId?: string
+  audienceType?: string
+  city?: string
+  eventDate?: string // 'YYYY-MM-DD'
+  clientName?: string
+  inBenchmark?: boolean
 }
 
 export async function POST(req: Request) {
@@ -68,9 +73,29 @@ export async function POST(req: Request) {
       if (!body.slug || !body.title) {
         return NextResponse.json({ error: 'slug e title sao obrigatorios.' }, { status: 400 })
       }
+      // audience_type e city sao obrigatorios pra sessoes reais (o
+      // benchmark vira uma media sem significado sem eles) - mas nao
+      // travamos sessoes 'teste-*' sem eles, pra nao atrapalhar testes
+      // rapidos e scripts existentes (ex.: scripts/load-test.mjs).
+      const isTestSlug = body.slug.startsWith('teste-')
+      if (!isTestSlug && (!body.audienceType?.trim() || !body.city?.trim())) {
+        return NextResponse.json(
+          { error: 'audience_type e city sao obrigatorios (menos pra sessoes teste-*).' },
+          { status: 400 },
+        )
+      }
       const { data, error } = await supabase
         .from('sessions')
-        .insert({ slug: body.slug, title: body.title, is_open: true })
+        .insert({
+          slug: body.slug,
+          title: body.title,
+          is_open: true,
+          audience_type: body.audienceType?.trim() || null,
+          city: body.city?.trim() || null,
+          event_date: body.eventDate || null,
+          client_name: body.clientName?.trim() || null,
+          in_benchmark: body.inBenchmark ?? !isTestSlug,
+        })
         .select('*')
         .single()
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -106,6 +131,23 @@ export async function POST(req: Request) {
       const { data, error } = await supabase
         .from('sessions')
         .update({ is_active: true })
+        .eq('id', body.sessionId)
+        .select('*')
+        .single()
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ session: data })
+    }
+
+    case 'set-benchmark': {
+      if (!body.sessionId || typeof body.inBenchmark !== 'boolean') {
+        return NextResponse.json(
+          { error: 'sessionId e inBenchmark sao obrigatorios.' },
+          { status: 400 },
+        )
+      }
+      const { data, error } = await supabase
+        .from('sessions')
+        .update({ in_benchmark: body.inBenchmark })
         .eq('id', body.sessionId)
         .select('*')
         .single()
