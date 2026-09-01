@@ -18,6 +18,13 @@ create table if not exists sessions (
   title text not null,                 -- exibido no telao
   is_open boolean not null default true,   -- aceita novas respostas?
   is_active boolean not null default false, -- e a sessao exibida em / e /live?
+  -- Metadados p/ comparativo entre sessoes e benchmark acumulado - ver
+  -- supabase/migrations/0002_session_metadata.sql e /comparar, /benchmark.
+  audience_type text,                  -- ex.: 'lojistas', 'c-level', 'socios', 'franqueados'
+  city text,                           -- ex.: 'Teresina'
+  event_date date,
+  client_name text,                    -- ex.: 'Grupo Sa Cavalcante'
+  in_benchmark boolean not null default true, -- false p/ excluir do acumulado (sessao de teste)
   created_at timestamptz not null default now()
 );
 
@@ -25,6 +32,11 @@ create table if not exists sessions (
 create unique index if not exists sessions_single_active_idx
   on sessions (is_active)
   where is_active;
+
+create index if not exists sessions_in_benchmark_idx on sessions (in_benchmark) where in_benchmark;
+create index if not exists sessions_audience_type_idx on sessions (audience_type);
+create index if not exists sessions_city_idx on sessions (city);
+create index if not exists sessions_event_date_idx on sessions (event_date);
 
 alter table sessions enable row level security;
 
