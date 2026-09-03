@@ -68,6 +68,12 @@ create table if not exists responses (
   hidden boolean not null default false,   -- admin pode ocultar da nuvem/telao
   email_sent boolean not null default false,
   client_id uuid,                      -- gerado no cliente p/ retry idempotente (ver /api/submit)
+  -- true so apos a etapa de contato (whatsapp/email/LGPD) ser concluida -
+  -- so entao existe lead e o e-mail e disparado. completed=false e uma
+  -- linha parcial (10 likert respondidos, aberta pode ainda faltar),
+  -- gravada por /api/partial para nao perder o questionario em caso de
+  -- abandono - ver supabase/migrations/0003_form_flow_contact_last.sql.
+  completed boolean not null default false,
   created_at timestamptz not null default now()
 );
 
@@ -81,6 +87,11 @@ create index if not exists responses_session_created_idx
 -- antigas sem client_id continuam validas.
 create unique index if not exists responses_client_id_key
   on responses (client_id);
+
+-- Consultas de "pendentes de fato" (admin/resend) filtram completed=true e
+-- email_sent=false - indice parcial mantem isso barato mesmo com muitas
+-- linhas parciais acumuladas.
+create index if not exists responses_completed_idx on responses (completed) where not completed;
 
 alter table responses enable row level security;
 
@@ -107,10 +118,13 @@ alter publication supabase_realtime add table responses;
 
 create table if not exists leads (
   response_id uuid primary key references responses(id) on delete cascade,
-  name text not null,
+  -- name/company saem do formulario (fluxo novo pede so whatsapp/email/
+  -- LGPD, no final) - ficam opcionais para nao quebrar leads antigos nem
+  -- travar a criacao de leads novos. Ver migrations/0003.
+  name text,
   email text not null,
   whatsapp text not null,
-  company text not null,
+  company text,
   role text,
   consent boolean not null default false,
   created_at timestamptz not null default now()
@@ -160,6 +174,9 @@ where not hidden;
 -- service role (RLS de leads bloqueia anon mesmo dentro da view).
 -- ---------------------------------------------------------------------
 
+-- left join em leads: uma resposta parcial (completed=false, abandonada
+-- antes do contato) nao tem lead ainda, mas continua exportavel - colunas
+-- de contato saem vazias e `completed` diz pro time o que e lead x anonimo.
 create or replace view export_full as
 select
   r.id as response_id,
@@ -179,9 +196,10 @@ select
   r.score_e,
   r.score_g,
   r.bottleneck,
+  r.completed,
   r.hidden,
   r.email_sent,
   r.created_at
 from responses r
-join leads l on l.response_id = r.id
+left join leads l on l.response_id = r.id
 join sessions s on s.id = r.session_id;

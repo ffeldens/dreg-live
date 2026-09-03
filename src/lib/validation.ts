@@ -11,20 +11,20 @@ export const answersSchema = z
     { message: 'Todas as 10 perguntas sao obrigatorias.' },
   )
 
+// Fluxo do formulario: 10 Likert -> aberta -> contato (whatsapp/email/
+// LGPD). Nome, empresa e cargo sairam do formulario (ver
+// supabase/migrations/0003_form_flow_contact_last.sql).
 export const submitSchema = z.object({
   sessionSlug: z.string().min(1, 'Sessao obrigatoria.'),
-  // Gerado no cliente e reenviado em cada tentativa de retry - permite ao
-  // servidor detectar reenvio duplicado e devolver o registro existente
-  // em vez de criar outro (ver /api/submit e responses.client_id).
+  // Gerado no cliente ao concluir a 10a pergunta (ver /api/partial) e
+  // reenviado em cada tentativa/etapa - permite ao servidor completar a
+  // mesma linha em vez de criar outra (ver /api/submit e responses.client_id).
   clientId: z.string().uuid().optional(),
-  name: z.string().trim().min(2, 'Informe seu nome completo.').max(200),
   email: z.string().trim().email('E-mail invalido.').max(200),
   whatsapp: z
     .string()
     .transform((v) => v.replace(/\D/g, ''))
     .refine((v) => whatsappRegex.test(v), 'WhatsApp invalido (informe DDD + numero).'),
-  company: z.string().trim().min(1, 'Informe a empresa.').max(200),
-  role: z.string().trim().max(100).optional().or(z.literal('')),
   consent: z.literal(true, {
     errorMap: () => ({ message: 'E preciso aceitar o uso dos dados.' }),
   }),
@@ -37,3 +37,16 @@ export const submitSchema = z.object({
 })
 
 export type SubmitInput = z.infer<typeof submitSchema>
+
+// Linha parcial gravada assim que as 10 perguntas Likert sao concluidas -
+// antes do contato, pra nao perder o questionario se a pessoa abandonar
+// (ver /api/partial). openAnswer e opcional: a 1a chamada (fim do likert)
+// ainda nao tem; a 2a (fim da aberta) atualiza a mesma linha por client_id.
+export const partialSchema = z.object({
+  sessionSlug: z.string().min(1, 'Sessao obrigatoria.'),
+  clientId: z.string().uuid('client_id invalido.'),
+  answers: answersSchema,
+  openAnswer: z.string().trim().max(OPEN_QUESTION.maxLength, 'Resposta muito longa.').optional(),
+})
+
+export type PartialInput = z.infer<typeof partialSchema>

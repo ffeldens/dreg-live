@@ -4,18 +4,16 @@
 
 export interface FormState {
   sessionSlug: string
-  name: string
   email: string
   whatsapp: string
-  company: string
-  role: string
   consent: boolean
   answers: Record<string, number>
   openAnswer: string
-  step: 'identification' | 'likert' | 'open'
+  step: 'likert' | 'open' | 'contact'
   likertIndex: number
-  /** uuid gerado no cliente ao chegar na etapa aberta - reenviado em cada
-   * retry para o servidor deduplicar (ver /api/submit). */
+  /** uuid gerado no cliente ao concluir a 10a pergunta (ver /api/partial) -
+   * reenviado em toda gravacao parcial e no envio final para o servidor
+   * completar a mesma linha em vez de duplicar (ver /api/submit). */
   clientId?: string
 }
 

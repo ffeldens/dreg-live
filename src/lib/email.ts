@@ -6,7 +6,6 @@ import { DIAGNOSIS_COPY, FULL_DIAGNOSIS_URL } from './diagnosis-copy'
 
 export interface ResultEmailData {
   resultId: string
-  name: string
   scoreOverall: number
   scoreD: number
   scoreR: number
@@ -23,8 +22,10 @@ function resultUrl(resultId: string): string {
   return `${siteUrl()}/resultado/${resultId}`
 }
 
+// Nome saiu do formulario (fluxo novo pede so whatsapp/email/LGPD no
+// final) - assunto e saudacao passam a ser neutros, sem personalizacao.
 export function buildEmailSubject(data: ResultEmailData): string {
-  return `${data.name.split(' ')[0]}, seu diagnóstico DREG — nota ${formatScore(data.scoreOverall)}/10`
+  return `Seu diagnóstico DREG — nota ${formatScore(data.scoreOverall)}/10`
 }
 
 const BARS: Array<{ key: keyof ResultEmailData; stage: Stage }> = [
@@ -75,7 +76,7 @@ export function buildEmailHtml(data: ResultEmailData): string {
             </tr>
             <tr>
               <td style="padding:28px;">
-                <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 4px;">Olá, ${data.name.split(' ')[0]}.</p>
+                <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 4px;">Olá!</p>
                 <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 20px;">Aqui está o resultado do seu diagnóstico:</p>
 
                 <div style="text-align:center;margin-bottom:24px;">
@@ -119,7 +120,7 @@ export function buildEmailHtml(data: ResultEmailData): string {
 export function buildEmailText(data: ResultEmailData): string {
   const copy = DIAGNOSIS_COPY[data.bottleneck]
   const lines = [
-    `Ola, ${data.name.split(' ')[0]}.`,
+    'Ola!',
     '',
     `Sua nota geral no Diagnostico Comercial DREG: ${formatScore(data.scoreOverall)}/10 (${maturityLabel(data.scoreOverall)})`,
     '',
