@@ -75,4 +75,20 @@ describe('computeLiveAggregate', () => {
     expect(agg.overall).toBe(10)
     expect(agg.openAnswers).toEqual(['resposta visivel'])
   })
+
+  it('conta linha parcial (10 likert sem aberta ainda) no respondents, mas exclui da nuvem', () => {
+    // Fluxo 10 likert -> aberta -> contato: /api/partial grava a linha
+    // assim que o likert termina, com open_answer='' ate a aberta chegar.
+    const completa = makeRow('1', Object.fromEntries(QUESTIONS.map((q) => [q.id, 5])), {
+      open_answer: 'gargalo real',
+    })
+    const parcial = makeRow('2', Object.fromEntries(QUESTIONS.map((q) => [q.id, 3])), {
+      open_answer: '',
+    })
+
+    const agg = computeLiveAggregate([completa, parcial])
+
+    expect(agg.respondents).toBe(2) // parcial conta - ja tem scores
+    expect(agg.openAnswers).toEqual(['gargalo real']) // mas nao entra na nuvem
+  })
 })

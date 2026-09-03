@@ -96,7 +96,13 @@ export function computeLiveAggregate(rows: LiveResponseRow[]): LiveAggregate {
     }
   }).sort((a, b) => a.avgScore - b.avgScore)
 
+  // Linhas parciais (fluxo 10 likert -> aberta -> contato, ver
+  // /api/partial) podem ter chegado ate aqui sem a aberta ainda -
+  // open_answer fica '' nesse caso. Exclui da nuvem/fallback: nao e "sem
+  // resposta ainda" no sentido que a nuvem trata (ela conta quantas
+  // respostas ABERTAS existem pra decidir o fallback de frases rolando).
   const openAnswers = visible
+    .filter((r) => r.open_answer.trim().length > 0)
     .slice()
     .sort((a, b) => a.created_at.localeCompare(b.created_at))
     .map((r) => r.open_answer)
