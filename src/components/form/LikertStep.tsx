@@ -19,7 +19,7 @@ export function LikertStep({ index, value, onAnswer, onBack }: Props) {
 
   return (
     <div className="container-form flex min-h-[100dvh] flex-col py-8">
-      <ProgressBar value={(index + 1) / 10} label={`Etapa 2 de 3 · Pergunta ${index + 1}/10`} />
+      <ProgressBar value={(index + 1) / 10} label={`Etapa 1 de 3 · Pergunta ${index + 1}/10`} />
 
       <p className="mb-2 text-xs font-bold uppercase tracking-wide text-brand-vivid">
         {question.stage} · {STAGE_NAMES[question.stage]}

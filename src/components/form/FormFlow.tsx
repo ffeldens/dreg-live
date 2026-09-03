@@ -13,36 +13,45 @@ import {
   saveFormState,
 } from '@/lib/form-storage'
 import { submitWithRetry } from '@/lib/submit-with-retry'
-import { IdentificationStep, type IdentificationValues } from './IdentificationStep'
 import { LikertStep } from './LikertStep'
-import { OpenStep, type SubmitStatus } from './OpenStep'
+import { OpenStep } from './OpenStep'
+import { ContactStep, type ContactValues, type SubmitStatus } from './ContactStep'
 import { ClosedNotice } from './ClosedNotice'
 import { DuplicateWarning } from './DuplicateWarning'
 
-type Phase =
-  | 'loading'
-  | 'no-session'
-  | 'closed'
-  | 'duplicate-check'
-  | 'identification'
-  | 'likert'
-  | 'open'
-  | 'submit-error'
+// Fluxo invertido: 10 Likert -> aberta -> contato (whatsapp/email/LGPD) ->
+// resultado. Nao ha mais etapa de identificacao no inicio (ver
+// supabase/migrations/0003_form_flow_contact_last.sql).
+type Phase = 'loading' | 'no-session' | 'closed' | 'duplicate-check' | 'likert' | 'open' | 'contact'
 
-const EMPTY_IDENTIFICATION: IdentificationValues = {
-  name: '',
-  email: '',
+const EMPTY_CONTACT: ContactValues = {
   whatsapp: '',
-  company: '',
-  role: '',
+  email: '',
   consent: false,
+}
+
+/** Grava (ou atualiza) o questionario parcial em segundo plano assim que
+ * as 10 perguntas terminam, e novamente quando a aberta e respondida -
+ * best-effort, com o mesmo retry/backoff do envio final, mas sem travar a
+ * navegacao do respondente. Se falhar mesmo apos o retry, /api/submit no
+ * final ainda grava tudo do zero (fallback de insert quando nao ha linha
+ * parcial) - ver /api/partial. */
+function savePartial(
+  sessionSlug: string,
+  clientId: string,
+  answers: Record<string, number>,
+  openAnswer?: string,
+) {
+  const payload: Record<string, unknown> = { sessionSlug, clientId, answers }
+  if (openAnswer !== undefined) payload.openAnswer = openAnswer
+  void submitWithRetry({ payload, url: '/api/partial' })
 }
 
 export function FormFlow() {
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>('loading')
   const [session, setSession] = useState<DregSession | null>(null)
-  const [identification, setIdentification] = useState<IdentificationValues>(EMPTY_IDENTIFICATION)
+  const [contact, setContact] = useState<ContactValues>(EMPTY_CONTACT)
   const [answers, setAnswers] = useState<Record<string, number>>({})
   const [likertIndex, setLikertIndex] = useState(0)
   const [openAnswer, setOpenAnswer] = useState('')
@@ -83,14 +92,7 @@ export function FormFlow() {
         const saved = loadFormState()
         if (saved && saved.sessionSlug === activeSession.slug && !restoredRef.current) {
           restoredRef.current = true
-          setIdentification({
-            name: saved.name,
-            email: saved.email,
-            whatsapp: saved.whatsapp,
-            company: saved.company,
-            role: saved.role,
-            consent: saved.consent,
-          })
+          setContact({ whatsapp: saved.whatsapp, email: saved.email, consent: saved.consent })
           setAnswers(saved.answers)
           setOpenAnswer(saved.openAnswer)
           setLikertIndex(saved.likertIndex)
@@ -104,7 +106,7 @@ export function FormFlow() {
           return
         }
 
-        setPhase('identification')
+        setPhase('likert')
       } catch (err) {
         console.error('[FormFlow] erro ao carregar sessao:', err)
         setPhase('no-session')
@@ -116,27 +118,6 @@ export function FormFlow() {
       cancelled = true
     }
   }, [])
-
-  function handleIdentificationSubmit(values: IdentificationValues) {
-    setIdentification(values)
-    setPhase('likert')
-    if (session) {
-      saveFormState({
-        sessionSlug: session.slug,
-        name: values.name,
-        email: values.email,
-        whatsapp: values.whatsapp,
-        company: values.company,
-        role: values.role,
-        consent: values.consent,
-        answers,
-        openAnswer,
-        step: 'likert',
-        likertIndex: 0,
-      })
-    }
-    setLikertIndex(0)
-  }
 
   function handleLikertAnswer(value: number) {
     const question = QUESTIONS[likertIndex]!
@@ -150,80 +131,107 @@ export function FormFlow() {
     setLikertIndex(nextIndex)
     setPhase(nextPhase)
 
-    if (session) {
-      saveFormState({
-        sessionSlug: session.slug,
-        name: identification.name,
-        email: identification.email,
-        whatsapp: identification.whatsapp,
-        company: identification.company,
-        role: identification.role,
-        consent: identification.consent,
-        answers: nextAnswers,
-        openAnswer,
-        step: nextPhase === 'open' ? 'open' : 'likert',
-        likertIndex: nextIndex,
-      })
+    if (!session) return
+
+    // Ao concluir a 10a pergunta, gera (ou reaproveita, se a pessoa voltou
+    // e mudou uma resposta) o client_id e grava o questionario parcial em
+    // segundo plano - ver savePartial acima e /api/partial.
+    const effectiveClientId = isLast ? clientId ?? crypto.randomUUID() : clientId
+    if (isLast && !clientId) setClientId(effectiveClientId)
+
+    saveFormState({
+      sessionSlug: session.slug,
+      whatsapp: contact.whatsapp,
+      email: contact.email,
+      consent: contact.consent,
+      answers: nextAnswers,
+      openAnswer,
+      step: nextPhase,
+      likertIndex: nextIndex,
+      clientId: effectiveClientId ?? undefined,
+    })
+
+    if (isLast && effectiveClientId) {
+      savePartial(session.slug, effectiveClientId, nextAnswers)
     }
   }
 
   function handleLikertBack() {
-    if (likertIndex === 0) {
-      setPhase('identification')
-      return
-    }
+    if (likertIndex === 0) return
     setLikertIndex((i) => i - 1)
   }
 
+  function handleOpenContinue(value: string) {
+    setOpenAnswer(value)
+    setPhase('contact')
+
+    if (!session) return
+
+    saveFormState({
+      sessionSlug: session.slug,
+      whatsapp: contact.whatsapp,
+      email: contact.email,
+      consent: contact.consent,
+      answers,
+      openAnswer: value,
+      step: 'contact',
+      likertIndex,
+      clientId: clientId ?? undefined,
+    })
+
+    // Atualiza a mesma linha parcial com a aberta (upsert por client_id -
+    // ver /api/partial). So existe client_id aqui se a gravacao do fim do
+    // likert rodou; se nao rodou (ex.: falhou apos o retry), o envio final
+    // em /api/submit ainda grava tudo do zero.
+    if (clientId) {
+      savePartial(session.slug, clientId, answers, value)
+    }
+  }
+
   function handleOpenBack() {
-    // Volta pra editar respostas: o payload vai mudar, entao descarta o
-    // client_id da tentativa anterior - o proximo envio precisa de um id novo.
-    setClientId(null)
-    setSubmitStatus('idle')
-    setSubmitError(null)
     setLikertIndex(QUESTIONS.length - 1)
     setPhase('likert')
   }
 
-  async function handleOpenSubmit(value: string) {
+  function handleContactBack() {
+    setSubmitStatus('idle')
+    setSubmitError(null)
+    setPhase('open')
+  }
+
+  async function handleContactSubmit(values: ContactValues) {
     if (!session) return
-    setOpenAnswer(value)
+    setContact(values)
     setSubmitStatus('sending')
     setSubmitAttempt(0)
     setSubmitError(null)
 
-    // Reaproveita o client_id de uma tentativa anterior (retry manual apos
-    // falha, ou retomada apos reload) - so gera um novo na primeira vez
-    // deste ciclo de envio. Isso e o que torna o retry idempotente.
+    // Reaproveita o client_id gerado ao fim do likert (upsert da linha
+    // parcial - ver /api/submit) ou gera um novo se por algum motivo ele
+    // nunca chegou a existir (ex.: a gravacao parcial falhou o tempo todo).
     const effectiveClientId = clientId ?? crypto.randomUUID()
     if (!clientId) setClientId(effectiveClientId)
 
     const payload = {
       sessionSlug: session.slug,
-      name: identification.name,
-      email: identification.email,
-      whatsapp: identification.whatsapp,
-      company: identification.company,
-      role: identification.role,
-      consent: identification.consent,
-      answers,
-      openAnswer: value,
       clientId: effectiveClientId,
+      whatsapp: values.whatsapp,
+      email: values.email,
+      consent: values.consent,
+      answers,
+      openAnswer,
     }
 
     // Persiste antes de enviar: se a pagina fechar/recarregar no meio do
     // retry, a proxima visita retoma com o mesmo client_id (sem duplicar).
     saveFormState({
       sessionSlug: session.slug,
-      name: identification.name,
-      email: identification.email,
-      whatsapp: identification.whatsapp,
-      company: identification.company,
-      role: identification.role,
-      consent: identification.consent,
+      whatsapp: values.whatsapp,
+      email: values.email,
+      consent: values.consent,
       answers,
-      openAnswer: value,
-      step: 'open',
+      openAnswer,
+      step: 'contact',
       likertIndex,
       clientId: effectiveClientId,
     })
@@ -270,15 +278,9 @@ export function FormFlow() {
   if (phase === 'duplicate-check') {
     return (
       <DuplicateWarning
-        onContinue={() => setPhase('identification')}
-        onDismiss={() => setPhase('identification')}
+        onContinue={() => setPhase('likert')}
+        onDismiss={() => setPhase('likert')}
       />
-    )
-  }
-
-  if (phase === 'identification') {
-    return (
-      <IdentificationStep initial={identification} onSubmit={handleIdentificationSubmit} />
     )
   }
 
@@ -293,14 +295,18 @@ export function FormFlow() {
     )
   }
 
+  if (phase === 'open') {
+    return <OpenStep initial={openAnswer} onSubmit={handleOpenContinue} onBack={handleOpenBack} />
+  }
+
   return (
-    <OpenStep
-      initial={openAnswer}
+    <ContactStep
+      initial={contact}
       status={submitStatus}
       attempt={submitAttempt}
       errorMessage={submitError}
-      onSubmit={handleOpenSubmit}
-      onBack={handleOpenBack}
+      onSubmit={handleContactSubmit}
+      onBack={handleContactBack}
     />
   )
 }

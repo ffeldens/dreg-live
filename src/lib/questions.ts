@@ -121,14 +121,6 @@ export const OPEN_QUESTION = {
   maxLength: 280,
 }
 
-export const ROLE_OPTIONS = [
-  'Sócio/CEO',
-  'Diretor Comercial',
-  'Gerente/Coordenador',
-  'Vendedor',
-  'Outro',
-] as const
-
 export function questionsByStage(stage: Stage): Question[] {
   return QUESTIONS.filter((q) => q.stage === stage)
 }
