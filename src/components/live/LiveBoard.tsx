@@ -84,14 +84,14 @@ export function LiveBoard() {
   const aggregate = computeLiveAggregate(rows)
 
   if (aggregate.respondents === 0) {
-    return <ZeroState url={formUrl} />
+    return <ZeroState url={formUrl} title={session.title} />
   }
 
   return (
     <div className="grid h-[100dvh] w-full grid-rows-[auto_1fr] overflow-hidden bg-ink px-[clamp(1rem,2vw,2.5rem)] py-[clamp(0.75rem,1.5vw,1.5rem)]">
       <header className="flex items-center justify-between pb-[clamp(0.5rem,1vw,1rem)]">
         <p className="text-[clamp(1rem,1.6vw,1.5rem)] font-bold uppercase tracking-wide text-paper">
-          Diagnóstico Comercial DREG <span className="text-mute">· Sales Club</span>
+          {session.title} <span className="text-mute">· Diagnóstico DREG</span>
         </p>
         <div className="flex items-center gap-2">
           <span

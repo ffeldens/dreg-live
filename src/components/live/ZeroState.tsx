@@ -1,9 +1,14 @@
 import { QRCodeSVG } from 'qrcode.react'
 
-export function ZeroState({ url }: { url: string }) {
+export function ZeroState({ url, title }: { url: string; title?: string }) {
   const display = url.replace(/^https?:\/\//, '')
   return (
     <div className="flex h-[100dvh] w-full flex-col items-center justify-center gap-8 bg-ink">
+      {title && (
+        <p className="text-[clamp(1.1rem,2vw,1.5rem)] font-semibold uppercase tracking-wide text-paper">
+          {title}
+        </p>
+      )}
       <p className="text-[clamp(1.5rem,3vw,2.5rem)] font-bold uppercase tracking-wide text-brand-vivid">
         Diagnóstico Comercial DREG · Sales Club
       </p>
