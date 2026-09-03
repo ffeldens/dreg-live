@@ -34,12 +34,12 @@ export function isRetryableStatus(status: number): boolean {
   return status >= 500 || status === 0 || status === 429
 }
 
-async function attemptOnce(payload: unknown): Promise<AttemptOutcome> {
+async function attemptOnce(payload: unknown, url: string): Promise<AttemptOutcome> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS)
 
   try {
-    const res = await fetch('/api/submit', {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -70,6 +70,9 @@ function sleep(ms: number): Promise<void> {
 
 export interface SubmitWithRetryOptions {
   payload: unknown
+  /** endpoint de destino - default '/api/submit'. Usado tambem por
+   * FormFlow para gravar o questionario parcial em /api/partial. */
+  url?: string
   /** chamado antes de cada tentativa (inclusive a primeira), com o indice (0-based). */
   onAttempt?: (attemptIndex: number) => void
   /** permite abortar o loop de retry (ex.: componente desmontou). */
@@ -85,6 +88,7 @@ export type SubmitWithRetryResult =
  * (validacao) ou quando esgota as tentativas de RETRY_DELAYS_MS. */
 export async function submitWithRetry({
   payload,
+  url = '/api/submit',
   onAttempt,
   isCancelled,
 }: SubmitWithRetryOptions): Promise<SubmitWithRetryResult> {
@@ -94,7 +98,7 @@ export async function submitWithRetry({
     if (isCancelled?.()) return { status: 'cancelled' }
 
     onAttempt?.(i)
-    const outcome = await attemptOnce(payload)
+    const outcome = await attemptOnce(payload, url)
 
     if (outcome.ok) return { status: 'success', data: outcome.data }
     if (!outcome.retryable) return { status: 'failed', error: outcome.error }

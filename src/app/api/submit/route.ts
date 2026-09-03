@@ -8,24 +8,44 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 
-/** Busca uma resposta ja gravada com este client_id (retry idempotente). */
-async function findResponseByClientId(supabase: SupabaseClient, clientId: string) {
+interface ExistingResponse {
+  id: string
+  completed: boolean
+  score_overall: number
+  score_d: number
+  score_r: number
+  score_e: number
+  score_g: number
+  bottleneck: string
+  email_sent: boolean
+}
+
+/** Busca uma resposta ja gravada com este client_id - pode ser uma linha
+ * parcial (10 likert respondidos via /api/partial, completed=false) ou uma
+ * ja concluida (retry idempotente, completed=true). */
+async function findResponseByClientId(
+  supabase: SupabaseClient,
+  clientId: string,
+): Promise<ExistingResponse | null> {
   const { data } = await supabase
     .from('responses')
-    .select('id, score_overall, score_d, score_r, score_e, score_g, bottleneck, email_sent')
+    .select('id, completed, score_overall, score_d, score_r, score_e, score_g, bottleneck, email_sent')
     .eq('client_id', clientId)
     .maybeSingle()
 
-  if (!data) return null
+  return (data as ExistingResponse) ?? null
+}
+
+function toResultPayload(existing: ExistingResponse) {
   return {
-    id: data.id,
-    emailSent: data.email_sent,
-    scoreOverall: data.score_overall,
-    scoreD: data.score_d,
-    scoreR: data.score_r,
-    scoreE: data.score_e,
-    scoreG: data.score_g,
-    bottleneck: data.bottleneck,
+    id: existing.id,
+    emailSent: existing.email_sent,
+    scoreOverall: existing.score_overall,
+    scoreD: existing.score_d,
+    scoreR: existing.score_r,
+    scoreE: existing.score_e,
+    scoreG: existing.score_g,
+    bottleneck: existing.bottleneck,
   }
 }
 
@@ -84,56 +104,85 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Esta sessao esta fechada.' }, { status: 409 })
   }
 
-  // Idempotencia: se o cliente ja reenviou este client_id antes (retry apos
-  // timeout/queda de rede sem ver a resposta), devolve o registro existente
-  // em vez de duplicar. Ver supabase/schema.sql (responses.client_id, index
-  // unico) e src/components/form/FormFlow.tsx (retryComBackoff).
+  // Idempotencia + fluxo parcial: se ja existe uma linha com este client_id -
+  //  - completed=true: retry apos sucesso (ex.: rede caiu depois do OK
+  //    chegar ao banco mas antes do cliente ver a resposta) - devolve o
+  //    registro existente, sem reenviar e-mail nem recriar lead.
+  //  - completed=false: e a linha parcial gravada por /api/partial ao fim
+  //    das 10 perguntas likert - completamos ela (UPDATE) em vez de inserir
+  //    outra. Ver supabase/migrations/0003_form_flow_contact_last.sql.
+  let existing: ExistingResponse | null = null
   if (input.clientId) {
-    const existing = await findResponseByClientId(supabase, input.clientId)
-    if (existing) {
-      return NextResponse.json({ ...existing, deduped: true })
+    existing = await findResponseByClientId(supabase, input.clientId)
+    if (existing?.completed) {
+      return NextResponse.json({ ...toResultPayload(existing), deduped: true })
     }
   }
 
-  const { data: response, error: insertError } = await supabase
-    .from('responses')
-    .insert({
-      session_id: session.id,
-      answers: input.answers,
-      open_answer: input.openAnswer,
-      score_overall: scores.scoreOverall,
-      score_d: scores.scoreD,
-      score_r: scores.scoreR,
-      score_e: scores.scoreE,
-      score_g: scores.scoreG,
-      bottleneck: scores.bottleneck,
-      client_id: input.clientId ?? null,
-    })
-    .select('id')
-    .single()
+  let responseId: string
+  if (existing) {
+    const { data: updated, error: updateError } = await supabase
+      .from('responses')
+      .update({
+        answers: input.answers,
+        open_answer: input.openAnswer,
+        score_overall: scores.scoreOverall,
+        score_d: scores.scoreD,
+        score_r: scores.scoreR,
+        score_e: scores.scoreE,
+        score_g: scores.scoreG,
+        bottleneck: scores.bottleneck,
+        completed: true,
+      })
+      .eq('id', existing.id)
+      .select('id')
+      .single()
 
-  if (insertError || !response) {
-    // 23505 = unique_violation no Postgres. Se foi o client_id que colidiu,
-    // e porque duas tentativas do mesmo envio correram quase juntas (corrida
-    // de retry) - a outra ja gravou, entao devolvemos o registro dela em vez
-    // de erro. Qualquer outra causa de erro segue como falha real.
-    if (insertError?.code === '23505' && input.clientId) {
-      const existing = await findResponseByClientId(supabase, input.clientId)
-      if (existing) {
-        return NextResponse.json({ ...existing, deduped: true })
-      }
+    if (updateError || !updated) {
+      console.error('[api/submit] Erro ao completar resposta parcial:', updateError)
+      return NextResponse.json({ error: 'Erro ao gravar resposta.' }, { status: 500 })
     }
-    console.error('[api/submit] Erro ao gravar resposta:', insertError)
-    return NextResponse.json({ error: 'Erro ao gravar resposta.' }, { status: 500 })
+    responseId = updated.id
+  } else {
+    const { data: inserted, error: insertError } = await supabase
+      .from('responses')
+      .insert({
+        session_id: session.id,
+        answers: input.answers,
+        open_answer: input.openAnswer,
+        score_overall: scores.scoreOverall,
+        score_d: scores.scoreD,
+        score_r: scores.scoreR,
+        score_e: scores.scoreE,
+        score_g: scores.scoreG,
+        bottleneck: scores.bottleneck,
+        client_id: input.clientId ?? null,
+        completed: true,
+      })
+      .select('id')
+      .single()
+
+    if (insertError || !inserted) {
+      // 23505 = unique_violation no Postgres. Se foi o client_id que colidiu,
+      // e porque duas tentativas do mesmo envio correram quase juntas (corrida
+      // de retry) - a outra ja gravou, entao devolvemos o registro dela em vez
+      // de erro. Qualquer outra causa de erro segue como falha real.
+      if (insertError?.code === '23505' && input.clientId) {
+        const raceExisting = await findResponseByClientId(supabase, input.clientId)
+        if (raceExisting) {
+          return NextResponse.json({ ...toResultPayload(raceExisting), deduped: true })
+        }
+      }
+      console.error('[api/submit] Erro ao gravar resposta:', insertError)
+      return NextResponse.json({ error: 'Erro ao gravar resposta.' }, { status: 500 })
+    }
+    responseId = inserted.id
   }
 
   const { error: leadError } = await supabase.from('leads').insert({
-    response_id: response.id,
-    name: input.name,
+    response_id: responseId,
     email: input.email,
     whatsapp: input.whatsapp,
-    company: input.company,
-    role: input.role || null,
     consent: input.consent,
   })
 
@@ -148,8 +197,7 @@ export async function POST(req: Request) {
   let emailSent = false
   try {
     emailSent = await sendResultEmail(input.email, {
-      resultId: response.id,
-      name: input.name,
+      resultId: responseId,
       scoreOverall: scores.scoreOverall,
       scoreD: scores.scoreD,
       scoreR: scores.scoreR,
@@ -165,9 +213,9 @@ export async function POST(req: Request) {
     const { error: updateError } = await supabase
       .from('responses')
       .update({ email_sent: true })
-      .eq('id', response.id)
+      .eq('id', responseId)
     if (updateError) console.error('[api/submit] Erro ao marcar email_sent:', updateError)
   }
 
-  return NextResponse.json({ id: response.id, emailSent, ...scores })
+  return NextResponse.json({ id: responseId, emailSent, ...scores })
 }

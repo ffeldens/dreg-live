@@ -17,11 +17,15 @@ export async function POST(req: Request) {
 
   const supabase = getSupabaseAdminClient()
 
+  // completed=true filtra fora as linhas parciais (10 likert respondidos,
+  // abandonadas antes do contato) - elas nao tem lead nem e-mail pra
+  // reenviar (ver supabase/migrations/0003_form_flow_contact_last.sql).
   const { data: pending, error } = await supabase
     .from('responses')
     .select('id, score_overall, score_d, score_r, score_e, score_g, bottleneck')
     .eq('session_id', body.sessionId)
     .eq('email_sent', false)
+    .eq('completed', true)
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
@@ -34,7 +38,7 @@ export async function POST(req: Request) {
   const ids = pending.map((r) => r.id)
   const { data: leads, error: leadsError } = await supabase
     .from('leads')
-    .select('response_id, name, email')
+    .select('response_id, email')
     .in('response_id', ids)
 
   if (leadsError) {
@@ -54,7 +58,6 @@ export async function POST(req: Request) {
     }
     const ok = await sendResultEmail(lead.email, {
       resultId: r.id,
-      name: lead.name,
       scoreOverall: r.score_overall,
       scoreD: r.score_d,
       scoreR: r.score_r,
