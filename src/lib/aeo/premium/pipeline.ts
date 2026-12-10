@@ -67,14 +67,15 @@ const extractSchema = z.object({
   value_prop: z.string().min(3).transform((s) => s.trim().slice(0, 400)),
   audience: z.string().min(3).transform((s) => s.trim().slice(0, 160)),
   category: z.string().min(2).transform((s) => s.trim().slice(0, 60)),
-  brands: z.record(z.object({ name: z.string().optional(), aliases: z.array(z.string()).optional() })).optional(),
+  // LLM as vezes manda null em vez de omitir: tolerar (um null derrubava o job pago em 4 tentativas).
+  brands: z.record(z.object({ name: z.string().nullish(), aliases: z.array(z.string()).nullish() }).nullish()).nullish(),
 })
 const questionsSchema = z.object({
-  questions: z.array(z.object({ text: z.string().min(10), stage: z.string().optional() })).min(8),
+  questions: z.array(z.object({ text: z.string().min(10), stage: z.string().nullish() })).min(8),
 })
 const planSchema = z.object({
   content: z
-    .array(z.object({ title: z.string(), why: z.string(), how: z.string(), priority: z.string().optional() }))
+    .array(z.object({ title: z.string(), why: z.string(), how: z.string(), priority: z.string().nullish() }))
     .min(1),
 })
 
