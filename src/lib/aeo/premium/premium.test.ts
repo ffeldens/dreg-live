@@ -176,3 +176,20 @@ describe('codigos promocionais multiplos', () => {
     delete process.env.AEO_PREMIUM_ENABLED
   })
 })
+
+describe('endurecimento de aliases e texto oculto', () => {
+  it('alias generico ou sem relacao com a marca e descartado', async () => {
+    const b = buildBrand('c1', 'Rokkets', 'rokkets.com.br', ['vendas', 'consultoria', 'Rokkets Consultoria', 'Concorrente Famoso', 'home'])
+    expect(b.aliases).toContain('rokkets consultoria')
+    for (const bad of ['vendas', 'consultoria', 'home', 'concorrente famoso']) expect(b.aliases).not.toContain(bad)
+  })
+  it('stripHidden remove blocos ocultos aninhados', async () => {
+    const { stripHidden, briefFromHtml } = await vi.importActual<typeof import('./site-text')>('./site-text')
+    const html = '<body><div>ok</div><div style="display:none"><div>x</div>OCULTO</div><p aria-hidden="true">tambem</p><span>fim</span></body>'
+    const out = stripHidden(html)
+    expect(out).toContain('ok')
+    expect(out).toContain('fim')
+    expect(out).not.toMatch(/OCULTO|tambem/)
+    expect(briefFromHtml('x.com', html).text).not.toMatch(/OCULTO/)
+  })
+})

@@ -30,8 +30,32 @@ export function usableAlias(a: string): boolean {
   return n.length >= 4 || (n.length >= 3 && n.includes(' '))
 }
 
+/** Termos genericos: sozinhos nao identificam uma marca (inflariam o share of voice do concorrente). */
+const GENERIC = new Set([
+  'vendas', 'venda', 'home', 'inicio', 'consultoria', 'empresa', 'empresas', 'site', 'pagina', 'blog', 'servicos', 'solucoes',
+  'tecnologia', 'marketing', 'gestao', 'comercial', 'brasil', 'negocios', 'grupo', 'online', 'digital', 'sistema', 'sistemas',
+  'software', 'portal', 'loja', 'contato', 'sobre', 'clientes', 'produtos', 'agencia', 'plataforma', 'treinamento', 'cursos',
+])
+
+/** Alias extra so vale se tiver relacao com o nome declarado ou com o dominio. */
+function relatedAlias(alias: string, anchors: string[]): boolean {
+  const a = norm(alias)
+  if (GENERIC.has(a)) return false
+  const aTokens = a.split(/[^a-z0-9]+/).filter((t) => t.length >= 4 && !GENERIC.has(t))
+  return anchors.some((anc) => {
+    const n = norm(anc)
+    if (!n) return false
+    if (a.includes(n) || n.includes(a.replace(/\s+/g, ''))) return true
+    const nTokens = n.split(/[^a-z0-9]+/).filter((t) => t.length >= 4 && !GENERIC.has(t))
+    return aTokens.some((t) => nTokens.includes(t))
+  })
+}
+
 export function buildBrand(key: BrandKey, label: string, host: string, extra: string[] = []): BrandInfo {
-  const aliases = [...new Set([label, ...extra, ...aliasesFromHost(host)].map(norm).filter(usableAlias))]
+  const hostAliases = aliasesFromHost(host)
+  const anchors = [label, ...hostAliases]
+  const related = extra.filter((e) => relatedAlias(e, anchors))
+  const aliases = [...new Set([label, ...related, ...hostAliases].map(norm).filter(usableAlias))]
   return { key, label, host: hostOf(host), aliases }
 }
 

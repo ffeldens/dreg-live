@@ -64,9 +64,9 @@ const hostLabel = (h: string) => {
 const fence = (s: string) => s.replace(/<\/?site[^>]*>/gi, '')
 
 const extractSchema = z.object({
-  value_prop: z.string().min(3),
-  audience: z.string().min(3),
-  category: z.string().min(2),
+  value_prop: z.string().min(3).transform((s) => s.trim().slice(0, 400)),
+  audience: z.string().min(3).transform((s) => s.trim().slice(0, 160)),
+  category: z.string().min(2).transform((s) => s.trim().slice(0, 60)),
   brands: z.record(z.object({ name: z.string().optional(), aliases: z.array(z.string()).optional() })).optional(),
 })
 const questionsSchema = z.object({
