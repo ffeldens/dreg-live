@@ -14,6 +14,10 @@ const schema = z.object({
   name: z.string().trim().min(2, 'Informe seu nome.').max(120),
   company: z.string().trim().min(2, 'Informe sua empresa.').max(120),
   email: z.string().trim().email('E-mail inválido.').max(200),
+  whatsapp: z
+    .string()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => /^\d{10,11}$/.test(v), 'WhatsApp inválido (informe DDD e número).'),
   siteUrl: z.string().trim().min(3).max(300),
   competitorUrl: z.string().trim().min(3).max(300),
   lgpd: z.literal(true, { errorMap: () => ({ message: 'É preciso aceitar o contato.' }) }),
@@ -35,7 +39,7 @@ async function saveLead(row: Record<string, unknown>): Promise<void> {
 
 /** Best-effort: mesmo caminho dos forms do site oficial (Pipedrive + planilha). */
 async function postSiteLead(p: {
-  name: string; company: string; email: string; siteUrl: string; competitorUrl: string
+  name: string; company: string; email: string; whatsapp: string; siteUrl: string; competitorUrl: string
   scores: { mine: unknown; rival: unknown }
 }): Promise<{ status: number | null }> {
   try {
@@ -46,11 +50,10 @@ async function postSiteLead(p: {
       body: JSON.stringify({
         nome: p.name,
         email: p.email,
+        whatsapp: p.whatsapp,
         empresa: p.company,
         consentimento: true,
-        // 'aeo-geo' ainda nao existe no enum do site oficial; 'materiais' roteia
-        // para o pipeline de materiais e 'produto' carrega a marcacao de origem.
-        source: 'materiais',
+        source: 'aeo-geo',
         produto: 'aeo-geo',
         mensagem: `Ferramenta AEO/GEO. Site: ${p.siteUrl} | Concorrente: ${p.competitorUrl} | Scores: ${JSON.stringify(p.scores)}`,
         page_url: 'https://diagnostico.mudacao.com.br/aeo-geo',
@@ -110,13 +113,14 @@ export async function POST(req: Request) {
       name: input.name,
       company: input.company,
       email: input.email,
+      whatsapp: input.whatsapp,
       site_url: mineUrl.hostname,
       competitor_url: rivalUrl.hostname,
       scores,
       lgpd: true,
     }),
     postSiteLead({
-      name: input.name, company: input.company, email: input.email,
+      name: input.name, company: input.company, email: input.email, whatsapp: input.whatsapp,
       siteUrl: mineUrl.hostname, competitorUrl: rivalUrl.hostname, scores,
     }),
   ])
