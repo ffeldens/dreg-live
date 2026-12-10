@@ -25,10 +25,9 @@ export async function POST(req: Request) {
     try {
       const r = await processJob(id)
       if (r.idle) return
-      if (!r.done && r.status !== 'failed') await kick(id)
-      else {
-        const next = await store.nextRunnableId()
-        if (next) await kick(next)
+      const target = !r.done && r.status !== 'failed' ? id : await store.nextRunnableId()
+      if (target && !(await kick(target))) {
+        console.error(`[aeo-premium] re-kick do job ${target} falhou; o cron de 5 min religa.`)
       }
     } catch (err) {
       console.error('[aeo-premium] process falhou:', err)
