@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
+import { rateHit } from '@/lib/aeo/premium/ratelimit'
 import { normalizeSiteInput, UnsafeUrlError } from '@/lib/aeo/url-safety'
 import { activateJob } from '@/lib/aeo/premium/activate'
 import { premiumEnabled, priceFor, siteBase, stripeConfigured } from '@/lib/aeo/premium/config'
@@ -29,15 +30,6 @@ const schema = z.object({
 
 // Codigo gratuito vaza facil: limites proprios (nao afetam o fluxo pago).
 const FREE_PER_EMAIL = 2
-const freeHits = new Map<string, number[]>()
-function freeIpAllowed(ip: string): boolean {
-  const now = Date.now()
-  const arr = (freeHits.get(ip) ?? []).filter((t) => now - t < 3_600_000)
-  arr.push(now)
-  freeHits.set(ip, arr)
-  if (freeHits.size > 2000) freeHits.clear()
-  return arr.length <= 3 // 3 por hora por IP (best-effort por instancia)
-}
 
 export async function POST(req: Request) {
   if (!premiumEnabled()) return NextResponse.json({ error: 'Relatório Premium em breve.' }, { status: 503 })
@@ -47,6 +39,10 @@ export async function POST(req: Request) {
       { error: 'Muitos envios em pouco tempo. Aguarde um momento e tente de novo.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds ?? 60) } },
     )
+  }
+  const ipHit = await rateHit('order-ip', getClientIp(req), 30, 600) // persistente, generoso: so barra flood
+  if (!ipHit.allowed) {
+    return NextResponse.json({ error: 'Muitos envios em pouco tempo. Aguarde um momento e tente de novo.' }, { status: 429, headers: { 'Retry-After': String(ipHit.retryAfterSeconds) } })
   }
   let body: unknown
   try {
@@ -80,7 +76,7 @@ export async function POST(req: Request) {
   const price = priceFor(input.promoCode)
   const free = price.promoApplied && price.cents === 0
   if (free) {
-    if (!freeIpAllowed(getClientIp(req))) {
+    if (!(await rateHit('order-free-ip', getClientIp(req), 3, 3600)).allowed) {
       return NextResponse.json({ error: 'Muitos pedidos gratuitos deste dispositivo. Tente mais tarde ou pague pelo valor cheio sem o código.' }, { status: 429 })
     }
     if ((await getStore().countFreeByEmail(input.email)) >= FREE_PER_EMAIL) {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
+import { rateHit } from '@/lib/aeo/premium/ratelimit'
 import { getSupabaseAdminClient } from '@/lib/supabase/admin'
 import { analyzeSite } from '@/lib/aeo/analyze'
 import { scoreSite } from '@/lib/aeo/scoring'
@@ -88,6 +89,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: first }, { status: 400 })
   }
   const input = parsed.data
+
+  // Persistente: teto generoso por IP (a ferramenta e usada em sala, mesmo wi-fi) e 3 por dia por e-mail de destino.
+  const [byIp, byEmail] = await Promise.all([
+    rateHit('geo-ip', getClientIp(req), 300, 600),
+    rateHit('geo-email', input.email, 3, 86_400),
+  ])
+  if (!byIp.allowed || !byEmail.allowed) {
+    return NextResponse.json(
+      { error: byEmail.allowed ? 'Muitos envios em pouco tempo. Aguarde um momento e tente de novo.' : 'Este e-mail já recebeu o limite de avaliações de hoje. Tente novamente amanhã.' },
+      { status: 429, headers: { 'Retry-After': String(Math.max(byIp.retryAfterSeconds, byEmail.retryAfterSeconds, 60)) } },
+    )
+  }
 
   let mineUrl: URL, rivalUrl: URL
   try {
