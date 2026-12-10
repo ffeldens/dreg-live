@@ -1,0 +1,68 @@
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { activateJob } from '@/lib/aeo/premium/activate'
+import { isAdmin } from '@/lib/aeo/premium/auth'
+import { sendPremiumReportEmail } from '@/lib/aeo/premium/email'
+import { kick } from '@/lib/aeo/premium/kick'
+import { processJob } from '@/lib/aeo/premium/pipeline'
+import { getStore } from '@/lib/aeo/premium/store'
+
+export const runtime = 'nodejs'
+export const maxDuration = 60
+
+const unauthorized = () => NextResponse.json({ error: 'não autorizado' }, { status: 401 })
+
+/** Lista os jobs recentes com progresso e custo (sem o estado pesado). */
+export async function GET(req: Request) {
+  if (!isAdmin(req)) return unauthorized()
+  const url = new URL(req.url)
+  const id = url.searchParams.get('job')
+  const store = getStore()
+  if (id) {
+    const j = await store.get(id)
+    if (!j) return NextResponse.json({ error: 'job não encontrado' }, { status: 404 })
+    const { state: _s, report, ...rest } = j
+    return NextResponse.json({ ...rest, hasReport: !!report })
+  }
+  return NextResponse.json({ jobs: await store.list(30) })
+}
+
+const actionSchema = z.object({
+  action: z.enum(['mark_paid', 'run', 'resend', 'retry']),
+  jobId: z.string().uuid(),
+})
+
+/**
+ * mark_paid: marca como pago (webhook falhou) e dispara; run: dispara/continua a fila (?wait=1 roda inline);
+ * resend: reenvia o e-mail do relatório; retry: reabre job failed.
+ */
+export async function POST(req: Request) {
+  if (!isAdmin(req)) return unauthorized()
+  const parsed = actionSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: 'use {action, jobId}' }, { status: 400 })
+  const { action, jobId } = parsed.data
+  const store = getStore()
+  const job = await store.get(jobId)
+  if (!job) return NextResponse.json({ error: 'job não encontrado' }, { status: 404 })
+
+  switch (action) {
+    case 'mark_paid': {
+      const r = await activateJob(jobId, { provider: 'admin', at: new Date().toISOString() })
+      return NextResponse.json({ ok: !!r, status: r ? 'paid' : job.status })
+    }
+    case 'run': {
+      if (new URL(req.url).searchParams.get('wait') === '1') return NextResponse.json(await processJob(jobId))
+      return NextResponse.json({ kicked: await kick(jobId) })
+    }
+    case 'resend': {
+      if (!job.report) return NextResponse.json({ error: 'job sem relatório' }, { status: 409 })
+      const r = await sendPremiumReportEmail(job)
+      return NextResponse.json(r, { status: r.ok ? 200 : 502 })
+    }
+    case 'retry': {
+      if (!job.paid_at) return NextResponse.json({ error: 'job não pago' }, { status: 409 })
+      await store.update(jobId, { status: 'paid', attempts: 0, error: null, locked_until: null, finished_at: null })
+      return NextResponse.json({ kicked: await kick(jobId) })
+    }
+  }
+}

@@ -1,0 +1,3 @@
+{
+  "crons": [{ "path": "/api/aeo-premium/cron", "schedule": "0 9 * * *" }]
+}

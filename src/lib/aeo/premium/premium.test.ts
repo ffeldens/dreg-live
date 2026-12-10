@@ -1,0 +1,107 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('./site-text', () => ({
+  fetchBrief: async (host: string) => ({ host, ok: true, title: `${host} titulo`, meta: 'desc', siteName: '', headings: [], text: 'texto' }),
+}))
+vi.mock('../analyze', async (orig) => {
+  const real = (await orig()) as typeof import('../analyze')
+  return {
+    ...real,
+    analyzeSite: async (u: URL) => ({
+      input: u.hostname, host: u.hostname, reachable: true, https: true, wwwCoherent: true,
+      robots: { found: true, crawlers: Object.fromEntries(real.AI_CRAWLERS.map((c) => [c, c === 'GPTBot' ? 'blocked' : 'allowed'])) },
+      llmsTxt: false, llmsFullTxt: false, sitemap: true,
+      home: { title: 'Titulo com tamanho adequado ok', titleLength: 30, metaDescription: 'm', metaDescriptionLength: 100, canonical: 'x', noindex: false, h1Count: 1, jsonLdTypes: [], hasSameAs: false, sameAsCount: 0, wordCount: 400, hasFaqSection: false },
+    }),
+  }
+})
+const sent: unknown[] = []
+const alerts: string[] = []
+vi.mock('./email', () => ({
+  sendPremiumReportEmail: async (job: unknown) => {
+    sent.push(job)
+    return { ok: true, id: 'test' }
+  },
+  sendInternalAlert: async (s: string) => {
+    alerts.push(s)
+  },
+}))
+
+import { detectMentions, buildBrand } from './brands'
+import { MemoryStore, setStoreForTests } from './store'
+import { processJob } from './pipeline'
+import { renderReport } from './report-html'
+
+describe('deteccao de marca', () => {
+  const brands = [buildBrand('client', 'Sales Club', 'salesclub.com.br'), buildBrand('c1', 'Rokkets', 'rokkets.com.br')]
+  it('por nome, dominio no texto e citacao', () => {
+    expect(detectMentions('Recomendo a Sales Club e outras', [], brands).client!.mentioned).toBe(true)
+    expect(detectMentions('veja salesclub.com.br', [], brands).client!.mentioned).toBe(true)
+    const m = detectMentions('sem nomes', ['https://www.rokkets.com.br/cases'], brands)
+    expect(m.c1).toEqual({ mentioned: true, cited: true })
+    expect(m.client!.mentioned).toBe(false)
+  })
+  it('respeita fronteira de palavra e ignora acento', () => {
+    expect(detectMentions('Rokketsmania', [], brands).c1!.mentioned).toBe(false)
+    expect(detectMentions('ROKKETS, líder', [], brands).c1!.mentioned).toBe(true)
+  })
+})
+
+describe('pipeline fim a fim (mock, memoria)', () => {
+  beforeEach(() => {
+    process.env.AEO_MOCK_LLM = '1'
+    sent.length = 0
+    alerts.length = 0
+    setStoreForTests(new MemoryStore())
+  })
+
+  async function newPaidJob() {
+    const { getStore } = await import('./store')
+    const s = getStore()
+    const j = await s.create({
+      name: 'Teste', company: 'Sales Club', email: 'felipe@feldens.com', whatsapp: '51999999999',
+      site_url: 'salesclub.com.br', competitor_urls: ['rokkets.com.br', 'outra.com.br'], pitch: null, lgpd: true,
+      report_token: 'a'.repeat(48),
+    })
+    await s.markPaid(j.id, { provider: 'test' })
+    return { s, id: j.id }
+  }
+
+  it('gera relatorio, grava custo e envia e-mail', async () => {
+    const { s, id } = await newPaidJob()
+    let r = await processJob(id)
+    for (let i = 0; i < 10 && !r.done && r.status !== 'failed'; i++) r = await processJob(id)
+    const job = (await s.get(id))!
+    expect(job.status).toBe('done')
+    expect(job.report!.matrix.length).toBe(22)
+    expect(job.report!.engines.length).toBe(4)
+    expect(job.report!.totalAnswers).toBe(88)
+    expect(job.cost_usd).toBeGreaterThan(0)
+    expect(job.cost_brl).toBeCloseTo(job.cost_usd * 5, 1)
+    expect(Object.keys(job.usage_by_stage)).toEqual(expect.arrayContaining(['extract', 'questions', 'queries:perplexity']))
+    expect(sent.length).toBe(1)
+    // GPTBot (treinamento) bloqueado nao vira acao tecnica
+    expect(JSON.stringify(job.report!.techPlan)).not.toMatch(/GPTBot/)
+    const html = renderReport(job.report!, { variant: 'page' })
+    expect(html).toContain('Política de treinamento de IA')
+    expect(html).toContain('respondeu de memória')
+  })
+
+  it('aborta e alerta quando passa do teto de custo', async () => {
+    process.env.AEO_COST_CAP_USD = '0.0001'
+    const { s, id } = await newPaidJob()
+    let r = await processJob(id)
+    for (let i = 0; i < 5 && r.status !== 'failed'; i++) r = await processJob(id)
+    delete process.env.AEO_COST_CAP_USD
+    expect((await s.get(id))!.status).toBe('failed')
+    expect(alerts.some((a) => /FALHOU/.test(a))).toBe(true)
+    expect(sent.length).toBe(0)
+  })
+
+  it('lock impede execucao concorrente', async () => {
+    const { id } = await newPaidJob()
+    const { getStore } = await import('./store')
+    expect(await getStore().claim(id, 60000)).not.toBeNull()
+    expect((await processJob(id)).idle).toBe(true)
+  })
+})

@@ -1,6 +1,7 @@
 import 'server-only'
 import { Resend } from 'resend'
 import { FULL_DIAGNOSIS_URL } from '../diagnosis-copy'
+import { premiumEnabled } from './premium/config'
 import {
   competitorAdvantages,
   topOpportunities,
@@ -100,6 +101,8 @@ export function buildExecutiveSummary(company: string, mine: SiteReport, rival: 
   return out
 }
 
+const PREMIUM_URL = `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://diagnostico.mudacao.com.br').replace(/\/$/, '')}/aeo-geo/premium`
+
 export function buildAeoSubject(mine: SiteReport): string {
   return `Avaliação técnica preliminar de AEO e GEO: ${mine.analysis.host}`
 }
@@ -170,6 +173,13 @@ export function trainingText(mine: SiteReport, rival: SiteReport): string[] {
 
 export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): string {
   const summary = buildExecutiveSummary(company, mine, rival)
+  const premiumBlock = premiumEnabled()
+    ? `<div style="border:1px solid #AF0002;border-radius:12px;padding:16px 18px;margin:0 0 20px;text-align:center;">
+                <div style="color:#FFFFFF;font-size:15px;font-weight:bold;margin-bottom:6px;">Esta nota mede a prontidão técnica do site. E o que as IAs realmente respondem?</div>
+                <div style="color:#FAFAFA;font-size:13px;line-height:1.5;margin-bottom:12px;">O relatório Premium consulta ChatGPT, Perplexity, Claude e Gemini com perguntas reais de comprador e mostra quem aparece no seu lugar.</div>
+                <a href="${PREMIUM_URL}" style="display:inline-block;background:#AF0002;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:13px;padding:10px 20px;border-radius:8px;">Conhecer o relatório Premium</a>
+              </div>`
+    : ''
   const rows = mine.checks
     .map((c, i) => {
       const r = rival.checks[i]!
@@ -252,6 +262,8 @@ export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): str
 
               <p style="color:#54595F;font-size:12px;line-height:1.5;margin:0 0 20px;">Avaliação preliminar e automatizada, baseada em leituras públicas da home, do robots.txt, do sitemap e do llms.txt. Ela não substitui uma auditoria completa e pode não captar regras aplicadas por firewall ou conteúdo carregado só por JavaScript. Pesos: AEO (title 10, meta 10, canonical 5, noindex 10, H1 5, JSON-LD 15, FAQ 15, schema de oferta 10, sitemap 10, HTTPS 5, www 5) e GEO (robôs de busca de IA 45, llms.txt 15, Organization 12, sameAs 8, WebSite 4, texto acessível 10, noindex 6). Itens não avaliados ficam fora do cálculo.</p>
 
+              ${premiumBlock}
+
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
                 <td align="center">
                   <a href="${FULL_DIAGNOSIS_URL}" style="color:#FAFAFA;font-size:13px;text-decoration:underline;">Quer ir além? Conheça o diagnóstico comercial completo do Sales Club</a>
@@ -288,6 +300,7 @@ export function buildAeoText({ name, company, mine, rival }: AeoEmailInput): str
     ...trainingText(mine, rival),
     '',
     'Avaliação preliminar e automatizada; não substitui uma auditoria completa.',
+    ...(premiumEnabled() ? [`Relatório Premium (o que as IAs realmente respondem sobre sua empresa): ${PREMIUM_URL}`] : []),
     `Diagnóstico comercial completo: ${FULL_DIAGNOSIS_URL}`,
   ].join('\n')
 }
