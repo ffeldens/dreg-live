@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { kick } from '@/lib/aeo/premium/kick'
 import { reportUrl } from '@/lib/aeo/premium/config'
 import { getStore } from '@/lib/aeo/premium/store'
 
@@ -17,6 +18,13 @@ export async function GET(req: Request) {
   if (!UUID.test(id)) return miss
   const job = await getStore().get(id)
   if (!job) return miss
+  // Auto-resgate (o cron do plano Hobby e diario): job parado ha mais de 90s, sem lock ativo, e religado
+  // por quem esta olhando. O claim e atomico, entao polls simultaneos nao duplicam o trabalho.
+  if (job.status === 'paid' || job.status === 'processing') {
+    const idle = Date.now() - new Date(job.updated_at).getTime() > 90_000
+    const unlocked = !job.locked_until || new Date(job.locked_until).getTime() < Date.now()
+    if (idle && unlocked) after(async () => void (await kick(job.id)))
+  }
   const body: Record<string, unknown> = {
     status: job.status,
     progressDone: job.progress_done,

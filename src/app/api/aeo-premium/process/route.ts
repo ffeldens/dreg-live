@@ -29,6 +29,7 @@ export async function POST(req: Request) {
       }
     } catch (err) {
       console.error('[aeo-premium] process falhou:', err)
+      await kick(id) // nunca deixa a cadeia morrer em silencio
     }
   })
   return NextResponse.json({ accepted: true, jobId: id }, { status: 202 })

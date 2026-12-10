@@ -26,6 +26,7 @@ const MAX_QUERY_TRIES = 3 // por consulta individual (motor x pergunta)
 const settled = (a?: AnswerRecord) => !!a && (!a.error || (a.tries ?? 1) >= MAX_QUERY_TRIES)
 
 class FatalError extends Error {}
+class StageTimeout extends Error {}
 class CostCapError extends FatalError {}
 
 const sig = (hard: AbortSignal, ms = CALL_MS) => AbortSignal.any([AbortSignal.timeout(ms), hard])
@@ -281,6 +282,7 @@ async function stageDeliver(job: JobRow) {
     if (!sent.ok) throw new Error(`envio do e-mail falhou: ${sent.error}`)
     job.email_sent_at = new Date().toISOString()
     job.email_id = sent.id ?? null
+    await persist(job) // grava ja: um timeout depois do envio nao pode duplicar o e-mail
   }
   job.status = 'done'
   job.finished_at = new Date().toISOString()
@@ -345,15 +347,22 @@ export async function processJob(jobId: string): Promise<RunResult> {
   const t0 = Date.now()
   const hard = AbortSignal.timeout(HARD_MS)
   try {
+    // Se uma etapa nao respeitar o hard abort (ex.: leitura de sites, PDF), a corrida abaixo faz o
+    // lote terminar com erro tratavel ANTES do kill de 60s da Vercel; assim o re-kick sempre roda.
+    const timeout = new Promise<never>((_, rej) => hard.addEventListener('abort', () => rej(new StageTimeout('tempo do lote esgotado na etapa ' + job.stage)), { once: true }))
+    timeout.catch(() => {})
     while (job.status !== 'done' && Date.now() - t0 < START_LIMIT_MS) {
-      switch (job.stage) {
-        case 'extract': await stageExtract(job, hard); break
-        case 'questions': await stageQuestions(job, hard); break
-        case 'queries': await stageQueries(job, hard); break
-        case 'technical': await stageTechnical(job); break
-        case 'report': await stageReport(job, hard); break
-        case 'deliver': await stageDeliver(job); break
+      const run = async () => {
+        switch (job.stage) {
+          case 'extract': await stageExtract(job, hard); break
+          case 'questions': await stageQuestions(job, hard); break
+          case 'queries': await stageQueries(job, hard); break
+          case 'technical': await stageTechnical(job); break
+          case 'report': await stageReport(job, hard); break
+          case 'deliver': await stageDeliver(job); break
+        }
       }
+      await Promise.race([run(), timeout])
       job.attempts = 0
       job.error = null
       await persist(job)
