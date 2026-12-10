@@ -298,7 +298,7 @@ export async function askEngine(meta: EngineMeta, question: string, ctx: AskCtx,
  * (AEO_INTERNAL_MODEL para trocar, ex. claude-sonnet-5-5). Sem key da
  * Anthropic, cai para OpenAI ou Gemini.
  */
-export async function internalLlm(task: 'extract' | 'questions' | 'plan', o: CallOpts): Promise<LlmOut> {
+export async function internalLlm(task: 'extract' | 'questions' | 'plan' | 'brands', o: CallOpts): Promise<LlmOut> {
   if (mock()) return mockInternal(task)
   const candidates: Array<() => Promise<LlmOut>> = []
   if (envKey('ANTHROPIC_API_KEY')) {
@@ -356,8 +356,9 @@ function mockAnswer(meta: EngineMeta, question: string, ctx: AskCtx): LlmOut {
   return { text, citations, inTok: 180, outTok: 120, extraUsd: meta.id === 'perplexity' ? PERPLEXITY_REQUEST_USD : 0, model: meta.model }
 }
 
-function mockInternal(task: 'extract' | 'questions' | 'plan'): LlmOut {
+function mockInternal(task: 'extract' | 'questions' | 'plan' | 'brands'): LlmOut {
   const base = { citations: [], inTok: 900, outTok: 500, extraUsd: 0, model: 'mock' }
+  if (task === 'brands') return { ...base, text: '{"summaries":[{"brand":"client","engine":"chatgpt","summary":"Resumo de teste: a IA descreve a marca de forma positiva."}]}' }
   if (task === 'extract') {
     return {
       ...base,
@@ -390,4 +391,48 @@ function mockInternal(task: 'extract' | 'questions' | 'plan'): LlmOut {
       ],
     }),
   }
+}
+
+// ----------------------------------------------------------------- health
+
+export interface EngineHealth {
+  engine: EngineId
+  model: string
+  configured: boolean
+  ok: boolean
+  ms?: number
+  error?: string
+}
+
+/** Chamada minima (sem busca web) a cada motor com key: confere key/modelo sem queimar um job. */
+export async function healthCheck(): Promise<EngineHealth[]> {
+  const present: Record<EngineId, boolean> = {
+    chatgpt: !!envKey('OPENAI_API_KEY'),
+    perplexity: !!envKey('PERPLEXITY_API_KEY'),
+    claude: !!envKey('ANTHROPIC_API_KEY'),
+    gemini: !!envKey('GEMINI_API_KEY'),
+  }
+  const models: Record<EngineId, string> = {
+    chatgpt: process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini',
+    perplexity: process.env.AEO_PERPLEXITY_MODEL || 'sonar',
+    claude: process.env.AEO_ANTHROPIC_MODEL || 'claude-haiku-5-5',
+    gemini: process.env.AEO_GEMINI_MODEL || 'gemini-2.5-flash',
+  }
+  return Promise.all(
+    (Object.keys(models) as EngineId[]).map(async (engine): Promise<EngineHealth> => {
+      const model = models[engine]
+      if (!present[engine]) return { engine, model, configured: false, ok: false }
+      const o: CallOpts = { user: 'Responda apenas: ok', maxTokens: 16, signal: AbortSignal.timeout(15_000) }
+      const t0 = Date.now()
+      try {
+        if (engine === 'chatgpt') await callOpenAI(model, o, false)
+        else if (engine === 'perplexity') await callPerplexity(model, o)
+        else if (engine === 'claude') await callAnthropic(model, o, false)
+        else await callGemini(model, o, false)
+        return { engine, model, configured: true, ok: true, ms: Date.now() - t0 }
+      } catch (err) {
+        return { engine, model, configured: true, ok: false, ms: Date.now() - t0, error: (err instanceof Error ? err.message : String(err)).slice(0, 200) }
+      }
+    }),
+  )
 }

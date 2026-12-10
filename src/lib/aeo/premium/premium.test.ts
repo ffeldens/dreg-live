@@ -22,6 +22,7 @@ vi.mock('./email', () => ({
     sent.push(job)
     return { ok: true, id: 'test' }
   },
+  sendCustomerFailureEmail: async () => {},
   sendInternalAlert: async (s: string) => {
     alerts.push(s)
   },
@@ -74,6 +75,11 @@ describe('pipeline fim a fim (mock, memoria)', () => {
     const job = (await s.get(id))!
     expect(job.status).toBe('done')
     expect(job.report!.matrix.length).toBe(22)
+    expect(job.state.questions!.filter((q) => q.stage === 'marca').length).toBe(4)
+    expect(job.progress_total).toBe(26 * 4)
+    expect(job.report!.brandView!.length).toBe(3)
+    expect(job.report!.brandView![0]!.engines[0]!.summary).toMatch(/Resumo de teste/)
+    expect(renderReport(job.report!, { variant: 'page' })).toContain('O que as IAs dizem sobre as marcas')
     expect(job.report!.engines.length).toBe(4)
     expect(job.report!.totalAnswers).toBe(88)
     expect(job.cost_usd).toBeGreaterThan(0)
@@ -82,8 +88,17 @@ describe('pipeline fim a fim (mock, memoria)', () => {
     expect(sent.length).toBe(1)
     // GPTBot (treinamento) bloqueado nao vira acao tecnica
     expect(JSON.stringify(job.report!.techPlan)).not.toMatch(/GPTBot/)
-    const html = renderReport(job.report!, { variant: 'page' })
+    const html = renderReport(job.report!, { variant: 'page', pdfUrl: 'https://x/pdf' })
     expect(html).toContain('Política de treinamento de IA')
+    expect(html).toContain('contato@salesclub.com.br')
+    expect(html).toContain('Baixar PDF')
+    expect(renderReport(job.report!, { variant: 'pdf' })).not.toContain('Baixar PDF')
+    if (process.env.DUMP_PDF) {
+      const { renderReportPdf } = await import('./pdf')
+      const { writeFileSync } = await import('node:fs')
+      writeFileSync(process.env.DUMP_PDF, await renderReportPdf(job.report!))
+      writeFileSync(process.env.DUMP_PDF + '.html', renderReport(job.report!, { variant: 'page', pdfUrl: 'https://x/pdf' }))
+    }
     expect(html).toContain('respondeu de memória')
   })
 
@@ -103,5 +118,19 @@ describe('pipeline fim a fim (mock, memoria)', () => {
     const { getStore } = await import('./store')
     expect(await getStore().claim(id, 60000)).not.toBeNull()
     expect((await processJob(id)).idle).toBe(true)
+  })
+})
+
+describe('preco e codigo promocional', () => {
+  it('preco cheio por padrao; codigo case-insensitive com trim; invalido segue cheio', async () => {
+    const { priceFor, formatBRL } = await import('./config')
+    process.env.AEO_PROMO_CODE = 'Teste123'
+    expect(priceFor('').cents).toBe(9900)
+    expect(priceFor('errado').promoApplied).toBe(false)
+    expect(priceFor('  tESTE123 ')).toMatchObject({ cents: 4700, full: 9900, promoApplied: true })
+    expect(formatBRL(9900)).toBe('R$ 99')
+    expect(formatBRL(4750)).toBe('R$ 47,50')
+    delete process.env.AEO_PROMO_CODE
+    expect(priceFor('teste123').promoApplied).toBe(false)
   })
 })

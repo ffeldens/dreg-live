@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { activateJob } from '@/lib/aeo/premium/activate'
 import { isAdmin } from '@/lib/aeo/premium/auth'
 import { sendPremiumReportEmail } from '@/lib/aeo/premium/email'
+import { healthCheck } from '@/lib/aeo/premium/llm'
 import { kick } from '@/lib/aeo/premium/kick'
 import { processJob } from '@/lib/aeo/premium/pipeline'
 import { getStore } from '@/lib/aeo/premium/store'
@@ -17,12 +18,18 @@ export async function GET(req: Request) {
   if (!isAdmin(req)) return unauthorized()
   const url = new URL(req.url)
   const id = url.searchParams.get('job')
+  // ?health=1: testa cada API key com uma chamada minima (custo de centavos), sem criar job.
+  if (url.searchParams.get('health') === '1') {
+    const engines = await healthCheck()
+    const stripe = !!(process.env.STRIPE_SECRET_KEY || '').trim()
+    return NextResponse.json({ ok: engines.filter((e) => e.configured).every((e) => e.ok), engines, stripeConfigured: stripe })
+  }
   const store = getStore()
   if (id) {
     const j = await store.get(id)
     if (!j) return NextResponse.json({ error: 'job não encontrado' }, { status: 404 })
     const { state: _s, report, ...rest } = j
-    return NextResponse.json({ ...rest, hasReport: !!report })
+    return NextResponse.json({ ...rest, hasReport: !!report, pricing: _s?.pricing ?? null })
   }
   return NextResponse.json({ jobs: await store.list(30) })
 }

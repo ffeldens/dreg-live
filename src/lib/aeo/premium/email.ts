@@ -1,6 +1,8 @@
 import 'server-only'
 import { Resend } from 'resend'
-import { REPORT_CC, reportUrl } from './config'
+import { REPORT_CC, reportPdfUrl, reportUrl } from './config'
+import { SALES_CLUB } from './contact'
+import { pdfFilename, renderReportPdf } from './pdf'
 import { renderReport, renderReportText } from './report-html'
 import type { JobRow } from './types'
 
@@ -14,27 +16,55 @@ function getClient(): Resend {
 }
 const from = () => process.env.RESEND_FROM || 'Sales Club <diagnostico@mudacao.com.br>'
 
-export async function sendPremiumReportEmail(job: JobRow): Promise<{ ok: boolean; id?: string; error?: string }> {
+export async function sendPremiumReportEmail(job: JobRow): Promise<{ ok: boolean; id?: string; error?: string; pdf?: boolean }> {
   if (!job.report) return { ok: false, error: 'job sem relatorio' }
   const url = reportUrl(job.report_token)
+  const pdfUrl = reportPdfUrl(job.report_token)
+  // PDF anexado e "melhor esforco": se o Chromium falhar, o e-mail sai igual, com o link do PDF.
+  let pdf: Buffer | null = null
+  try {
+    pdf = await renderReportPdf(job.report)
+  } catch (err) {
+    console.error('[aeo-premium] PDF para anexo falhou, enviando so com link:', err)
+  }
   try {
     const { data, error } = await getClient().emails.send({
       from: from(),
       to: job.email,
       cc: job.email.toLowerCase() === REPORT_CC ? undefined : [REPORT_CC],
       subject: `Seu Relatório Premium AEO e GEO: ${job.report.host}`,
-      html: renderReport(job.report, {
-        variant: 'email',
-        name: job.name,
-        reportUrl: url,
-        upsellUrl: 'https://salesclub.com.br/servicos/diagnostico-comercial',
-      }),
-      text: renderReportText(job.report, job.name, url),
+      html: renderReport(job.report, { variant: 'email', name: job.name, reportUrl: url, pdfUrl }),
+      text: renderReportText(job.report, job.name, url, pdfUrl),
+      ...(pdf ? { attachments: [{ filename: pdfFilename(job.report.host), content: pdf }] } : {}),
     })
     if (error) return { ok: false, error: error.message }
-    return { ok: true, id: data?.id }
+    return { ok: true, id: data?.id, pdf: !!pdf }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'erro' }
+  }
+}
+
+/** Aviso ao cliente quando o job falha de vez depois do pagamento (o Felipe recebe o alerta interno a parte). */
+export async function sendCustomerFailureEmail(job: JobRow): Promise<void> {
+  try {
+    const first = (job.name || '').split(' ')[0] || ''
+    await getClient().emails.send({
+      from: from(),
+      to: job.email,
+      cc: job.email.toLowerCase() === REPORT_CC ? undefined : [REPORT_CC],
+      subject: `Seu Relatório Premium AEO e GEO: tivemos um problema técnico`,
+      text: [
+        `Olá${first ? `, ${first}` : ''}!`,
+        '',
+        `Recebemos o seu pagamento, mas tivemos um problema técnico ao gerar o relatório de ${job.company}. Nossa equipe já foi avisada e está resolvendo: o relatório chegará neste e-mail em breve.`,
+        '',
+        `Se preferir, responda este e-mail ou escreva para ${SALES_CLUB.email}.`,
+        '',
+        `${SALES_CLUB.name} · ${SALES_CLUB.siteUrl}`,
+      ].join('\n'),
+    })
+  } catch (err) {
+    console.error('[aeo-premium] e-mail de falha ao cliente falhou:', err)
   }
 }
 

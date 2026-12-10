@@ -1,4 +1,5 @@
 import { FULL_DIAGNOSIS_URL } from '../../diagnosis-copy'
+import { SALES_CLUB } from './contact'
 import type { ActionItem, ReportData, SovRow } from './types'
 
 const esc = (s: string) =>
@@ -81,8 +82,33 @@ function techTable(data: ReportData): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Site')}${th('AEO', 'center')}${th('GEO', 'center')}</tr>${rows}</table>`
 }
 
+function brandViewSection(data: ReportData): string {
+  const bv = data.brandView
+  if (!bv?.length) return ''
+  const cards = bv
+    .map((b) => {
+      const mine = b.key === 'client'
+      const lines = b.engines
+        .map((e) => {
+          const badge = e.knows
+            ? `<span style="color:${C.teal};font-size:11px;font-weight:bold;">conhece a marca</span>`
+            : `<span style="color:${C.red};font-size:11px;font-weight:bold;">não conhece ou resposta genérica</span>`
+          return `<div style="margin:8px 0 0;"><div style="font-size:12px;color:#FFFFFF;"><b>${esc(e.engine)}</b> &middot; ${badge}</div>
+            ${e.summary ? `<div style="font-size:13px;color:${C.txt};line-height:1.5;margin-top:2px;">${esc(e.summary)}</div>` : ''}
+            <div style="font-size:12px;color:${C.mute};line-height:1.5;font-style:italic;margin-top:2px;">"${esc(e.excerpt)}"</div></div>`
+        })
+        .join('')
+      return `<div class="nb" style="border:1px solid ${C.line};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
+        <div style="font-size:14px;font-weight:bold;color:${mine ? C.red : '#FFFFFF'};">${esc(b.label)}${mine ? ' (você)' : ''} <span style="color:${C.mute};font-size:11px;font-weight:normal;">${esc(b.host)}</span></div>${lines}</div>`
+    })
+    .join('')
+  return `${h2('O que as IAs dizem sobre as marcas')}
+    ${small('Perguntas diretas feitas a cada motor, citando a marca (por exemplo: "A marca faz um bom trabalho de ...?"). Por citarem a marca na pergunta, não entram no share of voice. Quando a IA não conhece a empresa ou responde de forma genérica, isso é um achado: a marca ainda não existe como referência para aquele motor.')}
+    ${cards}`
+}
+
 const mark = (v: boolean | null) =>
-  v === true ? `<b style="color:${C.teal}">✓</b>` : v === false ? `<b style="color:${C.red}">✗</b>` : `<span style="color:${C.mute};font-size:11px;">n/d</span>`
+  v === true ? `<b style="color:${C.teal}">Sim</b>` : v === false ? `<b style="color:${C.red}">Não</b>` : `<span style="color:${C.mute};font-size:11px;">n/d</span>`
 
 function checksTable(data: ReportData): string {
   const rivals = data.brands.filter((b) => b.key !== 'client')
@@ -111,7 +137,7 @@ function plan(items: ActionItem[], empty: string): string {
   if (!items.length) return p(empty)
   return items
     .map(
-      (a, i) => `<div style="border:1px solid ${C.line};border-left:4px solid ${PRIO[a.priority]};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
+      (a, i) => `<div class="nb" style="border:1px solid ${C.line};border-left:4px solid ${PRIO[a.priority]};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
         <div style="font-size:11px;color:${PRIO[a.priority]};text-transform:uppercase;font-weight:bold;">${i + 1}. Prioridade ${a.priority === 'media' ? 'média' : a.priority}</div>
         <div style="font-size:14px;color:#FFFFFF;font-weight:bold;margin:2px 0 4px;">${esc(a.title)}</div>
         <div style="font-size:13px;color:${C.txt};line-height:1.5;">${esc(a.why)}</div>
@@ -122,11 +148,45 @@ function plan(items: ActionItem[], empty: string): string {
 }
 
 export interface RenderOpts {
-  /** 'email' = com saudacao e link; 'page' = versao online */
-  variant: 'email' | 'page'
+  /** 'email' = com saudacao e link; 'page' = versao online; 'pdf' = versao para impressao/PDF (sem botoes) */
+  variant: 'email' | 'page' | 'pdf'
   name?: string
   reportUrl?: string
+  /** Link direto do PDF (botao "Baixar PDF" na pagina e no e-mail). */
+  pdfUrl?: string
+  /** CTA de proximo passo; padrao = diagnostico comercial do Sales Club. */
   upsellUrl?: string
+}
+
+const PRINT_CSS = `@page{size:A4;margin:0}
+html{background:#0C0C0C}
+html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.nb,table table table tr{break-inside:avoid;page-break-inside:avoid}
+h2{break-after:avoid;page-break-after:avoid}
+@media print{.noprint{display:none!important}}`
+
+const btn = (href: string, label: string, bg: string, extra = '') =>
+  `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;${extra}">${esc(label)}</a>`
+
+const link = (href: string, label: string) => `<a href="${esc(href)}" style="color:${C.txt};text-decoration:underline;">${esc(label)}</a>`
+
+/** Proximo passo + bloco de contato no fim do relatorio. */
+function footerBlock(upsellUrl: string): string {
+  const S = SALES_CLUB
+  return `<div class="nb" style="border:1px solid ${C.dark};border-radius:12px;padding:18px 20px;margin:24px 0 0;background:#1a0b0b;">
+      <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${C.red};font-weight:bold;margin-bottom:6px;">Próximo passo</div>
+      <div style="font-size:14px;color:${C.txt};line-height:1.6;margin-bottom:12px;">Este relatório mostra onde a sua marca aparece (ou não) nas respostas das IAs. Para transformar o plano de ação em rotina comercial, conheça o diagnóstico comercial do ${S.name}.</div>
+      ${btn(upsellUrl, 'Conhecer o diagnóstico comercial', C.dark)}
+    </div>
+    <div class="nb" style="border-top:1px solid ${C.line};margin-top:24px;padding-top:16px;">
+      <div style="font-size:13px;color:#FFFFFF;font-weight:bold;">${S.name} <span style="color:${C.mute};font-weight:normal;">· ${esc(S.tagline)}</span></div>
+      <div style="font-size:12px;color:${C.txt};line-height:1.8;margin-top:6px;">
+        Site: ${link(S.siteUrl, S.siteLabel)}<br>
+        E-mail: ${link(`mailto:${S.email}`, S.email)}<br>
+        Redes: ${link(S.instagram, 'Instagram')} · ${link(S.linkedin, 'LinkedIn')} · ${link(S.youtube, 'YouTube')}
+      </div>
+      <div style="font-size:11px;color:${C.mute};line-height:1.5;margin-top:8px;">${esc(S.address)}<br>CNPJ ${esc(S.cnpj)}</div>
+    </div>`
 }
 
 export function renderReport(data: ReportData, o: RenderOpts): string {
@@ -134,7 +194,7 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
   const highlights = data.highlights.length
     ? data.highlights
         .map(
-          (h) => `<div style="border:1px solid ${C.line};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
+          (h) => `<div class="nb" style="border:1px solid ${C.line};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
           <div style="font-size:13px;color:#FFFFFF;font-weight:bold;">${esc(h.question)}</div>
           <div style="font-size:12px;color:${C.mute};margin:2px 0 6px;">${esc(h.engine)}: aparecem ${esc(h.appeared.join(', '))}; a ${esc(data.company)} não aparece.</div>
           <div style="font-size:13px;color:${C.txt};line-height:1.5;font-style:italic;">"${esc(h.excerpt)}"</div>
@@ -144,18 +204,22 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     : p('Nenhuma pergunta em que concorrentes aparecem e você não.')
 
   return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Relatório Premium AEO e GEO: ${esc(data.host)}</title></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Relatório Premium AEO e GEO: ${esc(data.host)}</title>${o.variant === 'email' ? '' : `<style>${PRINT_CSS}</style>`}</head>
 <body style="margin:0;padding:0;background:${C.bg};">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};padding:24px 0;"><tr><td align="center">
 <table role="presentation" width="680" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:12px;overflow:hidden;font-family:Arial,sans-serif;max-width:100%;">
   <tr><td style="background:${C.dark};padding:20px 28px;">
-    <span style="color:${C.txt};font-size:13px;letter-spacing:1px;text-transform:uppercase;">Sales Club</span>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td style="color:${C.txt};font-size:15px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">${SALES_CLUB.name}</td>
+      <td align="right" style="font-size:12px;"><a href="${SALES_CLUB.siteUrl}" style="color:#FFD0D0;text-decoration:none;">${SALES_CLUB.siteLabel}</a></td>
+    </tr></table>
     <h1 style="color:#FFFFFF;font-size:21px;margin:6px 0 0;">Relatório Premium de visibilidade em IAs</h1>
     <div style="color:#FFD0D0;font-size:12px;margin-top:4px;">${esc(data.company)} · ${esc(data.host)} · ${esc(date)}</div>
   </td></tr>
   <tr><td style="padding:28px;">
     ${o.variant === 'email' ? p(`Olá, ${o.name ?? ''}! Seu relatório está pronto. Abaixo o essencial; a versão online completa fica sempre disponível${o.reportUrl ? ` em ${o.reportUrl}` : ''}.`) : ''}
-    ${o.variant === 'email' && o.reportUrl ? `<p style="margin:0 0 18px;"><a href="${esc(o.reportUrl)}" style="display:inline-block;background:${C.dark};color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;">Abrir relatório online</a></p>` : ''}
+    ${o.variant === 'email' && o.reportUrl ? `<p style="margin:0 0 18px;">${btn(o.reportUrl, 'Abrir relatório online', C.dark)}${o.pdfUrl ? ' ' + btn(o.pdfUrl, 'Baixar PDF', C.line, 'border:1px solid ' + C.mute + ';') : ''}</p>` : ''}
+    ${o.variant === 'page' && o.pdfUrl ? `<p class="noprint" style="margin:0 0 18px;">${btn(o.pdfUrl, 'Baixar PDF', C.dark)} <span style="font-size:12px;color:${C.mute};margin-left:8px;">ou use Ctrl+P para imprimir</span></p>` : ''}
 
     <div style="background:#350001;border:1px solid ${C.dark};border-left:4px solid ${C.red};border-radius:12px;padding:18px 20px;margin:0 0 8px;">
       <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${C.red};font-weight:bold;margin-bottom:6px;">Resumo para o decisor</div>
@@ -176,6 +240,8 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     ${small('Cada célula mostra em quantos motores a marca foi citada naquela pergunta.')}
     ${matrixTable(data)}
 
+    ${brandViewSection(data)}
+
     ${h2('Comparativo técnico dos sites')}
     ${small('Avaliação técnica preliminar (0 a 100): mede a prontidão técnica do site para AEO e GEO, não a posição medida nas respostas (essa está no placar acima).')}
     ${techTable(data)}
@@ -189,16 +255,17 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     ${plan(data.techPlan, 'Nenhuma falha técnica encontrada nos itens avaliados.')}
 
     ${small(`<b>Método.</b> Entendemos o seu negócio a partir do seu site (${esc(data.profile.category)}; público: ${esc(data.profile.audience)}), geramos ${data.matrix.length} perguntas que um comprador faria a uma IA, e consultamos cada motor com cada pergunta. A menção é detectada pelo nome da marca e pelo domínio nas citações. Respostas de IA variam de uma consulta para outra: leia o resultado como retrato do momento (${esc(date)}), não como número exato. A análise técnica usa leituras públicas da home, do robots.txt, do sitemap e do llms.txt, e não substitui uma auditoria completa.`)}
-    ${o.upsellUrl ? `<p style="text-align:center;margin:18px 0 0;"><a href="${esc(o.upsellUrl)}" style="color:${C.txt};font-size:13px;text-decoration:underline;">Quer executar o plano com apoio do Sales Club? Conheça o diagnóstico comercial completo</a></p>` : ''}
+    ${footerBlock(o.upsellUrl ?? SALES_CLUB.diagnosticUrl)}
   </td></tr>
 </table></td></tr></table></body></html>`
 }
 
-export function renderReportText(data: ReportData, name: string, url: string): string {
+export function renderReportText(data: ReportData, name: string, url: string, pdfUrl?: string): string {
   const me = data.overall.find((r) => r.key === 'client')
   return [
     `Olá, ${name}! Seu Relatório Premium AEO e GEO está pronto.`,
     `Versão online completa: ${url}`,
+    ...(pdfUrl ? [`PDF: ${pdfUrl}`] : []),
     '',
     'RESUMO PARA O DECISOR',
     ...data.summary,
@@ -208,5 +275,10 @@ export function renderReportText(data: ReportData, name: string, url: string): s
     '',
     `Motores: ${data.engines.map((e) => `${e.label} (${e.search ? 'com busca' : 'de memória'})`).join(', ')}`,
     `Diagnóstico comercial completo: ${FULL_DIAGNOSIS_URL}`,
+    '',
+    `${SALES_CLUB.name} · ${SALES_CLUB.siteUrl}`,
+    `E-mail: ${SALES_CLUB.email}`,
+    `Instagram: ${SALES_CLUB.instagram}`,
+    `LinkedIn: ${SALES_CLUB.linkedin}`,
   ].join('\n')
 }

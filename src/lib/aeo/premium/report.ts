@@ -1,7 +1,7 @@
 import { excerptAround } from './brands'
 import { topOpportunities, trainingPolicy, type SiteReport } from '../scoring'
 import type {
-  ActionItem, AnswerRecord, BrandInfo, BrandKey, BuyerQuestion, EngineMeta, EngineSov, Highlight,
+  ActionItem, AnswerRecord, BrandInfo, BrandView, BrandKey, BuyerQuestion, EngineMeta, EngineSov, Highlight,
   MatrixRow, Profile, ReportData, SovRow, TechRow,
 } from './types'
 
@@ -13,8 +13,13 @@ export interface BuildInput {
   answers: Record<string, AnswerRecord>
   technical: Record<string, SiteReport>
   contentPlan: ActionItem[]
+  /** resumo por `${marca}:${motor}` (LLM); sem ele a secao usa so os trechos */
+  brandSummaries?: Record<string, string>
   generatedAt?: string
 }
+
+// A IA admitindo que nao conhece a marca (ou resposta generica) e um achado.
+const UNKNOWN_RE = /n[aã]o (tenho|possuo|encontr|conhe[cç]|consegui|h[aá] (informa|dados|registro)|dispon)|sem informa[cç][oõ]es|n[aã]o foi poss[ií]vel (encontrar|localizar|verificar)|n[aã]o (est[aá] claro|sei)|falta de informa/i
 
 export const answerKey = (q: number, engine: string) => `${engine}:${q}`
 
@@ -50,11 +55,14 @@ export function fallbackContentPlan(gapQuestions: string[]): ActionItem[] {
 }
 
 export function buildReport(input: BuildInput): ReportData {
-  const { company, profile, questions, engines, technical } = input
+  const { company, profile, engines, technical } = input
+  const questions = input.questions.filter((q) => q.stage !== 'marca')
+  const brandQs = input.questions.filter((q) => q.stage === 'marca')
+  const buyerIds = new Set(questions.map((q) => q.id))
   const brands = profile.brands
   const client = brands.find((b) => b.key === 'client')!
   const rivals = brands.filter((b) => b.key !== 'client')
-  const all = Object.values(input.answers)
+  const all = Object.values(input.answers).filter((a) => buyerIds.has(a.q))
   const valid = all.filter((a) => !a.error)
   const failed = all.length - valid.length
 
@@ -175,6 +183,22 @@ export function buildReport(input: BuildInput): ReportData {
   const first = contentPlan[0] ?? techPlan[0]
   if (first) summary.push(`Ação número 1: ${first.title.replace(/^./, (c) => c.toLowerCase())}.`)
 
+  // ------------------------------------------- o que as IAs dizem sobre as marcas
+  const brandView: BrandView[] = []
+  for (const b of brands) {
+    const ids = new Set(brandQs.filter((q) => q.brand === b.key).map((q) => q.id))
+    const engs = engines.flatMap((e) => {
+      const recs = Object.values(input.answers).filter((a) => ids.has(a.q) && a.engine === e.id && !a.error)
+      if (!recs.length) return []
+      const knows = !recs.every((r) => UNKNOWN_RE.test(r.text))
+      const best = (recs.find((r) => !UNKNOWN_RE.test(r.text)) ?? recs[0]!).text.replace(/\s+/g, ' ').trim()
+      const excerpt = best.length > 320 ? best.slice(0, 320).replace(/\s+\S*$/, '') + '...' : best
+      const summary = input.brandSummaries?.[`${b.key}:${e.id}`] ?? ''
+      return [{ engine: e.label, knows, summary, excerpt }]
+    })
+    if (engs.length) brandView.push({ key: b.key, label: b.label, host: b.host, engines: engs })
+  }
+
   return {
     generatedAt: input.generatedAt ?? new Date().toISOString(),
     company,
@@ -194,5 +218,6 @@ export function buildReport(input: BuildInput): ReportData {
     techPlan,
     contentPlan,
     brands: brands.map((b) => ({ key: b.key, label: b.label, host: b.host })),
+    brandView,
   }
 }
