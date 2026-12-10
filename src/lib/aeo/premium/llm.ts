@@ -265,7 +265,7 @@ export function enabledEngines(): EngineMeta[] {
     out.push({
       id: 'gemini',
       label: 'Gemini',
-      model: process.env.AEO_GEMINI_MODEL || 'gemini-2.5-flash',
+      model: process.env.AEO_GEMINI_MODEL || 'gemini-3.5-flash-lite',
       search: flag('AEO_SEARCH_GEMINI', true),
     })
   }
@@ -305,7 +305,7 @@ export async function internalLlm(task: 'extract' | 'questions' | 'plan' | 'bran
     candidates.push(() => callAnthropic(process.env.AEO_INTERNAL_MODEL || 'claude-haiku-5-5', o, false))
   }
   if (envKey('OPENAI_API_KEY')) candidates.push(() => callOpenAI(process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini', o, false))
-  if (envKey('GEMINI_API_KEY')) candidates.push(() => callGemini(process.env.AEO_GEMINI_MODEL || 'gemini-2.5-flash', o, false))
+  if (envKey('GEMINI_API_KEY')) candidates.push(() => callGemini(process.env.AEO_GEMINI_MODEL || 'gemini-3.5-flash-lite', o, false))
   if (candidates.length === 0) {
     throw new Error('Nenhum LLM configurado para as etapas internas (defina ANTHROPIC_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY).')
   }
@@ -416,7 +416,7 @@ export async function healthCheck(): Promise<EngineHealth[]> {
     chatgpt: process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini',
     perplexity: process.env.AEO_PERPLEXITY_MODEL || 'sonar',
     claude: process.env.AEO_ANTHROPIC_MODEL || 'claude-haiku-5-5',
-    gemini: process.env.AEO_GEMINI_MODEL || 'gemini-2.5-flash',
+    gemini: process.env.AEO_GEMINI_MODEL || 'gemini-3.5-flash-lite',
   }
   return Promise.all(
     (Object.keys(models) as EngineId[]).map(async (engine): Promise<EngineHealth> => {
