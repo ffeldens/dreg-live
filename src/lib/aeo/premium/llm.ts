@@ -295,12 +295,27 @@ export async function askEngine(meta: EngineMeta, question: string, ctx: AskCtx,
  */
 export async function internalLlm(task: 'extract' | 'questions' | 'plan', o: CallOpts): Promise<LlmOut> {
   if (mock()) return mockInternal(task)
-  if (process.env.ANTHROPIC_API_KEY) {
-    return callAnthropic(process.env.AEO_INTERNAL_MODEL || 'claude-haiku-5-5', o, false)
+  const candidates: Array<() => Promise<LlmOut>> = []
+  if (envKey('ANTHROPIC_API_KEY')) {
+    candidates.push(() => callAnthropic(process.env.AEO_INTERNAL_MODEL || 'claude-haiku-5-5', o, false))
   }
-  if (process.env.OPENAI_API_KEY) return callOpenAI(process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini', o, false)
-  if (process.env.GEMINI_API_KEY) return callGemini(process.env.AEO_GEMINI_MODEL || 'gemini-2.5-flash', o, false)
-  throw new Error('Nenhum LLM configurado para as etapas internas (defina ANTHROPIC_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY).')
+  if (envKey('OPENAI_API_KEY')) candidates.push(() => callOpenAI(process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini', o, false))
+  if (envKey('GEMINI_API_KEY')) candidates.push(() => callGemini(process.env.AEO_GEMINI_MODEL || 'gemini-2.5-flash', o, false))
+  if (candidates.length === 0) {
+    throw new Error('Nenhum LLM configurado para as etapas internas (defina ANTHROPIC_API_KEY, OPENAI_API_KEY ou GEMINI_API_KEY).')
+  }
+  // Fallback em cadeia: uma chave invalida ou provedor fora do ar nao derruba
+  // o job enquanto houver outro provedor com chave configurada.
+  let lastErr: unknown
+  for (const call of candidates) {
+    try {
+      return await call()
+    } catch (err) {
+      lastErr = err
+      console.error(`[aeo-premium] etapa interna "${task}": provedor falhou, tentando o proximo.`, err)
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Todos os provedores internos falharam.')
 }
 
 export function hasAnyLlm(): boolean {
