@@ -2,7 +2,8 @@ import 'server-only'
 import { Resend } from 'resend'
 import { REPORT_CC, reportPdfUrl, reportUrl } from './config'
 import { SALES_CLUB } from './contact'
-import { pdfFilename, renderReportPdf } from './pdf'
+import { pdfFilename } from './pdf'
+import { getOrCreatePdf } from './pdf-cache'
 import { renderReport, renderReportText } from './report-html'
 import type { JobRow } from './types'
 
@@ -23,7 +24,7 @@ export async function sendPremiumReportEmail(job: JobRow): Promise<{ ok: boolean
   // PDF anexado e "melhor esforco": se o Chromium falhar, o e-mail sai igual, com o link do PDF.
   let pdf: Buffer | null = null
   try {
-    pdf = await renderReportPdf(job.report)
+    pdf = await getOrCreatePdf(job)
   } catch (err) {
     console.error('[aeo-premium] PDF para anexo falhou, enviando so com link:', err)
   }

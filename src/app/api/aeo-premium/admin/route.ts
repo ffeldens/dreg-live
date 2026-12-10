@@ -4,9 +4,10 @@ import { activateJob } from '@/lib/aeo/premium/activate'
 import { isAdmin } from '@/lib/aeo/premium/auth'
 import { sendPremiumReportEmail } from '@/lib/aeo/premium/email'
 import { healthCheck } from '@/lib/aeo/premium/llm'
+import { deletePdf } from '@/lib/aeo/premium/pdf-cache'
 import { kick } from '@/lib/aeo/premium/kick'
 import { processJob } from '@/lib/aeo/premium/pipeline'
-import { getStore } from '@/lib/aeo/premium/store'
+import { getStore, newToken } from '@/lib/aeo/premium/store'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -35,13 +36,13 @@ export async function GET(req: Request) {
 }
 
 const actionSchema = z.object({
-  action: z.enum(['mark_paid', 'run', 'resend', 'retry']),
+  action: z.enum(['mark_paid', 'run', 'resend', 'retry', 'revoke_token']),
   jobId: z.string().uuid(),
 })
 
 /**
  * mark_paid: marca como pago (webhook falhou) e dispara; run: dispara/continua a fila (?wait=1 roda inline);
- * resend: reenvia o e-mail do relatório; retry: reabre job failed.
+ * resend: reenvia o e-mail do relatório; retry: reabre job failed; revoke_token: troca o token do link do relatório.
  */
 export async function POST(req: Request) {
   if (!isAdmin(req)) return unauthorized()
@@ -66,8 +67,16 @@ export async function POST(req: Request) {
       const r = await sendPremiumReportEmail(job)
       return NextResponse.json(r, { status: r.ok ? 200 : 502 })
     }
+    case 'revoke_token': {
+      // Invalida o link antigo (pagina e PDF) trocando o token; o novo vai na resposta e no proximo resend.
+      const report_token = newToken()
+      await store.update(jobId, { report_token })
+      await deletePdf(jobId)
+      return NextResponse.json({ ok: true, report_token, url: `/aeo-geo/r/${report_token}` })
+    }
     case 'retry': {
       if (!job.paid_at) return NextResponse.json({ error: 'job não pago' }, { status: 409 })
+      await deletePdf(jobId)
       await store.update(jobId, { status: 'paid', attempts: 0, error: null, locked_until: null, finished_at: null })
       return NextResponse.json({ kicked: await kick(jobId) })
     }

@@ -1,4 +1,4 @@
-import { reportPdfUrl } from '@/lib/aeo/premium/config'
+import { reportExpired, reportPdfUrl } from '@/lib/aeo/premium/config'
 import { renderReport } from '@/lib/aeo/premium/report-html'
 import { getStore } from '@/lib/aeo/premium/store'
 
@@ -23,6 +23,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
   if (!/^[a-f0-9]{48}$/.test(token)) return page('Relatório não encontrado', 'Confira o link do e-mail.', 404)
   const job = await getStore().getByToken(token)
   if (!job) return page('Relatório não encontrado', 'Confira o link do e-mail.', 404)
+  if (reportExpired(job)) return page('Link expirado', 'Este relatório não está mais disponível por este link. Peça um novo ao Sales Club.', 410)
   if (job.status !== 'done' || !job.report) {
     if (job.status === 'failed') return page('Relatório indisponível', 'Houve um problema na geração. Nossa equipe já foi avisada e entrará em contato.', 200)
     return page('Seu relatório está sendo gerado', 'Isso leva alguns minutos. Esta página atualiza sozinha.', 200, job.status !== 'pending_payment')

@@ -10,6 +10,14 @@ export function reportUrl(token: string): string {
   return `${siteBase()}/aeo-geo/r/${token}`
 }
 
+/** Expiracao opcional do link do relatorio: AEO_REPORT_TTL_DAYS (padrao: nunca expira). */
+export function reportExpired(job: { finished_at: string | null; created_at: string }): boolean {
+  const days = num(process.env.AEO_REPORT_TTL_DAYS, 0)
+  if (days <= 0) return false
+  const base = new Date(job.finished_at ?? job.created_at).getTime()
+  return Date.now() - base > days * 86_400_000
+}
+
 export function reportPdfUrl(token: string): string {
   return `${reportUrl(token)}/pdf`
 }

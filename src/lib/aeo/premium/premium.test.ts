@@ -193,3 +193,23 @@ describe('endurecimento de aliases e texto oculto', () => {
     expect(briefFromHtml('x.com', html).text).not.toMatch(/OCULTO/)
   })
 })
+
+describe('rate limit persistente (modo memoria) e expiracao de token', () => {
+  it('rateHit barra acima do limite na janela', async () => {
+    process.env.AEO_STORE = 'memory'
+    const { rateHit } = await import('./ratelimit')
+    const r = []
+    for (let i = 0; i < 4; i++) r.push((await rateHit('t', 'k1', 3, 60)).allowed)
+    expect(r).toEqual([true, true, true, false])
+    expect((await rateHit('t', 'k2', 3, 60)).allowed).toBe(true)
+  })
+  it('reportExpired respeita AEO_REPORT_TTL_DAYS', async () => {
+    const { reportExpired } = await import('./config')
+    const old = { finished_at: new Date(Date.now() - 40 * 86_400_000).toISOString(), created_at: '2020-01-01' }
+    expect(reportExpired(old)).toBe(false)
+    process.env.AEO_REPORT_TTL_DAYS = '30'
+    expect(reportExpired(old)).toBe(true)
+    expect(reportExpired({ finished_at: new Date().toISOString(), created_at: '2020-01-01' })).toBe(false)
+    delete process.env.AEO_REPORT_TTL_DAYS
+  })
+})
