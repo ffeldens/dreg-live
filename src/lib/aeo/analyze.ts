@@ -1,17 +1,39 @@
 import 'server-only'
 import { safeFetch, type FetchResult } from './safe-fetch'
 
-export const AI_CRAWLERS = [
-  'GPTBot',
-  'ClaudeBot',
-  'Claude-SearchBot',
+/**
+ * Robos de BUSCA/VISIBILIDADE: sao os que decidem se o site pode aparecer nas
+ * respostas das IAs (busca do ChatGPT, Claude, Perplexity, Google, Apple, Bing).
+ * Entram na nota. Fonte: documentacao oficial de cada fornecedor (ex.:
+ * developers.openai.com/api/docs/bots).
+ */
+export const SEARCH_BOTS = [
+  'OAI-SearchBot',
+  'ChatGPT-User',
   'PerplexityBot',
   'Perplexity-User',
-  'Google-Extended',
-  'CCBot',
-  'Applebot-Extended',
+  'Claude-SearchBot',
+  'Claude-User',
+  'Googlebot',
+  'Applebot',
   'Bingbot',
 ] as const
+
+/**
+ * Robos de TREINAMENTO: coletam conteudo para treinar modelos. Sao controles
+ * independentes da busca: bloqueá-los e uma escolha legitima de protecao de
+ * conteudo e NAO afeta a nota nem a presenca nas respostas.
+ */
+export const TRAINING_BOTS = [
+  'GPTBot',
+  'ClaudeBot',
+  'Google-Extended',
+  'Applebot-Extended',
+  'CCBot',
+  'meta-externalagent',
+] as const
+
+export const AI_CRAWLERS = [...SEARCH_BOTS, ...TRAINING_BOTS] as const
 export type CrawlerName = (typeof AI_CRAWLERS)[number]
 export type CrawlerStatus = 'allowed' | 'blocked'
 
