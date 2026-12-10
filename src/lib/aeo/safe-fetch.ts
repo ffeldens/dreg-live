@@ -40,8 +40,21 @@ export async function safeFetch(startUrl: string, opts: Opts): Promise<FetchResu
       const u = new URL(current)
       assertPublicHostname(u)
       // IP validado e FIXADO na conexao (sem 2a resolucao de DNS): mata o DNS rebinding (TOCTOU).
-      const addrs = await resolvePublic(u.hostname)
-      const res = await pinnedGet(u, addrs[0]!, signal)
+      // IPv4 primeiro e, se a conexao falhar, tenta o proximo IP ja validado: o ambiente serverless nao tem rota IPv6
+      // e um host dual-stack com AAAA na frente ficaria "inacessivel" se so o primeiro endereco fosse tentado.
+      const addrs = (await resolvePublic(u.hostname)).sort((a, b) => a.family - b.family)
+      let res: PinnedRes | null = null
+      let lastErr: unknown
+      for (const addr of addrs) {
+        try {
+          res = await pinnedGet(u, addr, signal)
+          break
+        } catch (err) {
+          lastErr = err
+          if (signal.aborted) break
+        }
+      }
+      if (!res) throw lastErr instanceof Error ? lastErr : new Error('conexao falhou')
       const loc = res.headers.get('location')
       if (res.status >= 300 && res.status < 400 && loc) {
         if (hop === maxRedirects) {
