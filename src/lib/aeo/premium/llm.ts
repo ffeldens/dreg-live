@@ -83,12 +83,15 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
 
 const uniq = (a: string[]) => [...new Set(a.filter(Boolean))]
 
+// Chave colada na Vercel pode vir com espaco/quebra de linha no fim.
+const envKey = (name: string) => (process.env[name] || '').trim()
+
 // ------------------------------------------------------------ adaptadores
 
 async function callAnthropic(model: string, o: CallOpts, search: boolean): Promise<LlmOut> {
   const data = await postJson(
     'https://api.anthropic.com/v1/messages',
-    { 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
+    { 'x-api-key': envKey('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' },
     {
       model,
       max_tokens: o.maxTokens,
@@ -119,7 +122,7 @@ async function callAnthropic(model: string, o: CallOpts, search: boolean): Promi
 }
 
 async function callOpenAI(model: string, o: CallOpts, search: boolean): Promise<LlmOut> {
-  const headers = { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }
+  const headers = { Authorization: `Bearer ${envKey('OPENAI_API_KEY')}` }
   if (search) {
     // Responses API com a ferramenta de busca web.
     const data = await postJson(
@@ -177,7 +180,7 @@ async function callOpenAI(model: string, o: CallOpts, search: boolean): Promise<
 async function callPerplexity(model: string, o: CallOpts): Promise<LlmOut> {
   const data = await postJson(
     'https://api.perplexity.ai/chat/completions',
-    { Authorization: `Bearer ${process.env.PERPLEXITY_API_KEY}` },
+    { Authorization: `Bearer ${envKey('PERPLEXITY_API_KEY')}` },
     {
       model,
       max_tokens: o.maxTokens,
@@ -200,7 +203,7 @@ async function callPerplexity(model: string, o: CallOpts): Promise<LlmOut> {
 async function callGemini(model: string, o: CallOpts, search: boolean): Promise<LlmOut> {
   const data = await postJson(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    { 'x-goog-api-key': process.env.GEMINI_API_KEY! },
+    { 'x-goog-api-key': envKey('GEMINI_API_KEY') },
     {
       ...(o.system ? { systemInstruction: { parts: [{ text: o.system }] } } : {}),
       contents: [{ role: 'user', parts: [{ text: o.user }] }],
