@@ -1,12 +1,14 @@
 'use client'
 
 import { useState } from 'react'
+import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
 
 type Status = 'idle' | 'sending' | 'done' | 'error'
 
 export function AeoForm() {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [whatsapp, setWhatsapp] = useState('')
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -16,10 +18,16 @@ export function AeoForm() {
       name: String(fd.get('name') ?? ''),
       company: String(fd.get('company') ?? ''),
       email: String(fd.get('email') ?? ''),
+      whatsapp: unmaskDigits(whatsapp),
       siteUrl: String(fd.get('siteUrl') ?? ''),
       competitorUrl: String(fd.get('competitorUrl') ?? ''),
       lgpd: fd.get('lgpd') === 'on',
       website: String(fd.get('website') ?? ''),
+    }
+    if (payload.whatsapp.length < 10 || payload.whatsapp.length > 11) {
+      setError('Informe um WhatsApp válido com DDD.')
+      setStatus('error')
+      return
     }
     if (!payload.lgpd) {
       setError('É preciso aceitar o contato para receber o relatório.')
@@ -69,6 +77,24 @@ export function AeoForm() {
         <Field id="name" label="Seu nome" autoComplete="name" disabled={sending} />
         <Field id="company" label="Sua empresa" autoComplete="organization" disabled={sending} />
         <Field id="email" label="Seu e-mail" type="email" autoComplete="email" disabled={sending} />
+        <div>
+          <label className="field-label" htmlFor="whatsapp">
+            Seu WhatsApp
+          </label>
+          <input
+            id="whatsapp"
+            name="whatsapp"
+            type="tel"
+            inputMode="numeric"
+            required
+            className="field-input"
+            placeholder="(00) 00000-0000"
+            autoComplete="tel"
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(maskWhatsapp(e.target.value))}
+            disabled={sending}
+          />
+        </div>
         <Field id="siteUrl" label="URL do seu site" placeholder="seusite.com.br" inputMode="url" disabled={sending} />
         <Field id="competitorUrl" label="URL de um concorrente" placeholder="concorrente.com.br" inputMode="url" disabled={sending} />
 
