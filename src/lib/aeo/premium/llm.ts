@@ -212,7 +212,7 @@ async function callGemini(model: string, o: CallOpts, search: boolean): Promise<
     {
       ...(o.system ? { systemInstruction: { parts: [{ text: o.system }] } } : {}),
       contents: [{ role: 'user', parts: [{ text: o.user }] }],
-      generationConfig: { maxOutputTokens: o.maxTokens, thinkingConfig: { thinkingBudget: 0 } },
+      generationConfig: { maxOutputTokens: o.maxTokens },
       ...(search ? { tools: [{ google_search: {} }] } : {}),
     },
     o.signal,
