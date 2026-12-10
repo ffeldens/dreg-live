@@ -22,6 +22,14 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: 'Assinatura inválida.' }, { status: 400 })
   }
+  // Modo do evento tem de bater com o da chave configurada (live x test): evento de teste nao ativa job em producao.
+  const key = (process.env.STRIPE_SECRET_KEY || '').trim()
+  const keyLive = /^(sk|rk)_live_/.test(key)
+  const keyTest = /^(sk|rk)_test_/.test(key)
+  if ((keyLive && event.livemode !== true) || (keyTest && event.livemode === true)) {
+    console.error(`[aeo-premium] webhook com livemode=${event.livemode} incompativel com a chave configurada (${keyLive ? 'live' : 'test'}); evento ${event.id} rejeitado.`)
+    return NextResponse.json({ error: 'modo do evento incompatível' }, { status: 400 })
+  }
   if (!HANDLED.has(event.type)) return NextResponse.json({ ok: true, ignored: event.type })
 
   const session = event.data.object as Stripe.Checkout.Session
@@ -36,6 +44,17 @@ export async function POST(req: Request) {
 
   const store = getStore()
   try {
+    // O valor pago precisa ser o preco gravado no job (anti adulteracao de preco / codigo).
+    const pre = await store.get(jobId)
+    const expected = pre?.state.pricing?.cents
+    if (pre && expected !== undefined && session.amount_total !== expected) {
+      await store.recordEvent(event.id, { type: event.type, jobId, outcome: 'amount_mismatch' }).catch(() => false)
+      await sendInternalAlert('Pagamento Stripe com valor diferente do job: NAO ativado', [
+        `Job ${jobId}: esperado ${expected} centavos, Stripe cobrou ${session.amount_total} (session ${session.id}).`,
+        'Confira no Stripe; para liberar manualmente use POST /api/aeo-premium/admin {"action":"mark_paid"}.',
+      ])
+      return NextResponse.json({ ok: true, outcome: 'amount_mismatch' })
+    }
     const job = await activateJob(jobId, {
       provider: 'stripe',
       event_id: event.id,
