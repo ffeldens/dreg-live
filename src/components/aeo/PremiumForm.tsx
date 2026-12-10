@@ -181,6 +181,10 @@ export function PremiumForm({ price }: { price: string }) {
         <span>Autorizo o Sales Club a entrar em contato comigo sobre este relatório, conforme a LGPD.</span>
       </label>
 
+      <p className="text-xs text-mute">
+        Para gerar o relatório, o endereço dos sites e a descrição que você informar são enviados a provedores de IA sediados nos EUA (OpenAI, Anthropic, Google e Perplexity). Não enviamos o seu e-mail, nome nem WhatsApp a eles.
+      </p>
+
       {error && <p role="alert" className="text-sm text-brand-vivid">{error}</p>}
 
       <button type="submit" className="btn-primary" disabled={sending}>

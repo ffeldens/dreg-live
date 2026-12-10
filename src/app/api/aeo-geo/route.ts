@@ -41,7 +41,7 @@ async function saveLead(row: Record<string, unknown>): Promise<void> {
 async function postSiteLead(p: {
   name: string; company: string; email: string; whatsapp: string; siteUrl: string; competitorUrl: string
   scores: { mine: unknown; rival: unknown }
-}): Promise<{ status: number | null }> {
+}): Promise<void> {
   try {
     const res = await fetch(LEAD_ENDPOINT, {
       method: 'POST',
@@ -60,10 +60,8 @@ async function postSiteLead(p: {
       }),
     })
     if (!res.ok) console.error('[aeo-geo] /api/lead do site oficial respondeu', res.status, (await res.text()).slice(0, 300))
-    return { status: res.status }
   } catch (err) {
     console.error('[aeo-geo] POST /api/lead falhou:', err)
-    return { status: null }
   }
 }
 
@@ -108,7 +106,7 @@ export async function POST(req: Request) {
   const email = await sendAeoEmail(input.email, { name: input.name, company: input.company, mine, rival })
 
   // Efeitos laterais best-effort, depois do e-mail e sem derrubar a resposta.
-  const [, siteLead] = await Promise.all([
+  await Promise.all([
     saveLead({
       name: input.name,
       company: input.company,
@@ -131,5 +129,5 @@ export async function POST(req: Request) {
       { status: 502 },
     )
   }
-  return NextResponse.json({ ok: true, emailSent: true, emailId: email.id, scores, siteLeadStatus: siteLead.status })
+  return NextResponse.json({ ok: true })
 }
