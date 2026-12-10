@@ -1,5 +1,9 @@
 import 'server-only'
-import { assertPublicDns, assertPublicHostname } from './url-safety'
+import http from 'node:http'
+import https from 'node:https'
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
+import type { Readable } from 'node:stream'
+import { assertPublicHostname, resolvePublic } from './url-safety'
 
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
@@ -35,16 +39,9 @@ export async function safeFetch(startUrl: string, opts: Opts): Promise<FetchResu
     for (let hop = 0; hop <= maxRedirects; hop++) {
       const u = new URL(current)
       assertPublicHostname(u)
-      await assertPublicDns(u.hostname)
-      const res = await fetch(current, {
-        redirect: 'manual',
-        signal,
-        headers: {
-          'User-Agent': BROWSER_UA,
-          Accept: 'text/html,application/xhtml+xml,text/plain,*/*;q=0.8',
-          'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
-        },
-      })
+      // IP validado e FIXADO na conexao (sem 2a resolucao de DNS): mata o DNS rebinding (TOCTOU).
+      const addrs = await resolvePublic(u.hostname)
+      const res = await pinnedGet(u, addrs[0]!, signal)
       const loc = res.headers.get('location')
       if (res.status >= 300 && res.status < 400 && loc) {
         if (hop === maxRedirects) {
@@ -69,17 +66,69 @@ export async function safeFetch(startUrl: string, opts: Opts): Promise<FetchResu
   }
 }
 
-async function readCapped(res: Response, maxBytes: number): Promise<string> {
-  if (!res.body) return ''
-  const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
+interface PinnedRes {
+  status: number
+  headers: { get(name: string): string | null }
+  stream: Readable
+}
+
+/** GET http(s) conectando no IP ja validado (lookup customizado), mantendo Host/SNI do dominio. */
+function pinnedGet(u: URL, addr: { address: string; family: 4 | 6 }, signal: AbortSignal): Promise<PinnedRes> {
+  return new Promise((resolve, reject) => {
+    const mod = u.protocol === 'http:' ? http : https
+    const req = mod.request(
+      {
+        protocol: u.protocol,
+        hostname: u.hostname,
+        port: u.port || undefined,
+        path: u.pathname + u.search,
+        method: 'GET',
+        servername: u.hostname,
+        signal,
+        headers: {
+          'User-Agent': BROWSER_UA,
+          Accept: 'text/html,application/xhtml+xml,text/plain,*/*;q=0.8',
+          'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+          'Accept-Encoding': 'gzip, deflate, br',
+        },
+        lookup: (_h, opts, cb) => {
+          // Node 20+ pode pedir {all:true}
+          if ((opts as { all?: boolean })?.all) (cb as unknown as (e: null, a: unknown) => void)(null, [{ address: addr.address, family: addr.family }])
+          else cb(null, addr.address, addr.family)
+        },
+      },
+      (res) => {
+        const enc = String(res.headers['content-encoding'] ?? '').toLowerCase()
+        let stream: Readable = res
+        if (enc.includes('br')) stream = res.pipe(createBrotliDecompress())
+        else if (enc.includes('gzip')) stream = res.pipe(createGunzip())
+        else if (enc.includes('deflate')) stream = res.pipe(createInflate())
+        if (stream !== res) stream.on('error', () => {})
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: { get: (n: string) => { const v = res.headers[n.toLowerCase()]; return Array.isArray(v) ? v[0]! : (v ?? null) } },
+          stream,
+        })
+      },
+    )
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+async function readCapped(res: PinnedRes, maxBytes: number): Promise<string> {
+  const chunks: Buffer[] = []
   let total = 0
-  while (total < maxBytes) {
-    const { done, value } = await reader.read()
-    if (done) break
-    chunks.push(value)
-    total += value.length
+  try {
+    for await (const c of res.stream) {
+      const b = Buffer.isBuffer(c) ? c : Buffer.from(c)
+      chunks.push(b)
+      total += b.length
+      if (total >= maxBytes) break
+    }
+  } catch {
+    /* corpo truncado/erro de descompressao: usa o que veio */
   }
-  reader.cancel().catch(() => {})
-  return Buffer.concat(chunks).toString('utf8')
+  res.stream.destroy()
+  return Buffer.concat(chunks).toString('utf8').slice(0, maxBytes)
 }
