@@ -9,11 +9,11 @@ import type { JobRow } from './types'
  */
 const memory = new Map<string, Buffer>()
 const inflight = new Map<string, Promise<Buffer>>()
-const useMemoryOnly = () => process.env.AEO_STORE === 'memory'
+const memoryOnly = () => process.env.AEO_STORE === 'memory'
 
 export async function getCachedPdf(jobId: string): Promise<Buffer | null> {
   if (memory.has(jobId)) return memory.get(jobId)!
-  if (useMemoryOnly()) return null
+  if (memoryOnly()) return null
   try {
     const { data, error } = await getSupabaseAdminClient().from('aeo_premium_pdfs').select('pdf_base64').eq('job_id', jobId).maybeSingle()
     if (error || !data) return null
@@ -27,7 +27,7 @@ export async function getCachedPdf(jobId: string): Promise<Buffer | null> {
 
 async function savePdf(jobId: string, buf: Buffer): Promise<void> {
   memory.set(jobId, buf)
-  if (useMemoryOnly()) return
+  if (memoryOnly()) return
   try {
     const { error } = await getSupabaseAdminClient().from('aeo_premium_pdfs').upsert({ job_id: jobId, pdf_base64: buf.toString('base64') })
     if (error) console.error('[aeo-premium] cache de PDF nao gravado (migracao 0007?):', error.message)
@@ -38,7 +38,7 @@ async function savePdf(jobId: string, buf: Buffer): Promise<void> {
 
 export async function deletePdf(jobId: string): Promise<void> {
   memory.delete(jobId)
-  if (useMemoryOnly()) return
+  if (memoryOnly()) return
   try {
     await getSupabaseAdminClient().from('aeo_premium_pdfs').delete().eq('job_id', jobId)
   } catch {
