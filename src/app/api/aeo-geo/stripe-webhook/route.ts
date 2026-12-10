@@ -11,7 +11,7 @@ export const maxDuration = 30
 const HANDLED = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded'])
 
 export async function POST(req: Request) {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET
+  const secret = (process.env.STRIPE_WEBHOOK_SECRET || '').trim()
   const sig = req.headers.get('stripe-signature')
   if (!secret || !sig) return NextResponse.json({ error: 'Webhook não configurado.' }, { status: 400 })
 
