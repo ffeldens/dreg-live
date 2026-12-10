@@ -17,6 +17,88 @@ export interface AeoEmailInput {
   rival: SiteReport
 }
 
+// ------------------------------------------------ resumo para o decisor
+
+type Area = 'access' | 'summary' | 'identity' | 'faq' | 'text' | 'basics'
+
+function areaOf(id: string): Area {
+  if (id.startsWith('crawler:') || id === 'noindex') return 'access'
+  if (id.startsWith('llms')) return 'summary'
+  if (['jsonld', 'organization', 'sameas', 'website', 'content-schema'].includes(id)) return 'identity'
+  if (id === 'faq') return 'faq'
+  if (id === 'text') return 'text'
+  return 'basics'
+}
+
+const AREA_RACE: Record<Area, string> = {
+  access: 'na liberação do acesso das IAs ao site',
+  summary: 'no resumo do negócio entregue às IAs',
+  identity: 'na forma como a empresa é apresentada às IAs',
+  faq: 'nas respostas às dúvidas dos clientes',
+  text: 'no conteúdo que as IAs conseguem ler',
+  basics: 'na vitrine básica do site',
+}
+
+const AREA_ACTION: Record<Area, string> = {
+  access: 'liberar o acesso das IAs ao seu site, hoje parte delas é barrada na porta',
+  summary: 'entregar às IAs um resumo claro do que sua empresa faz e vende',
+  identity: 'dizer às IAs, de forma organizada, quem é sua empresa e o que ela oferece',
+  faq: 'responder no site as perguntas que o cliente faz antes de comprar',
+  text: 'colocar o conteúdo principal do site em formato que as IAs consigam ler',
+  basics: 'arrumar a vitrine básica do site (título, descrição e endereço) para ser bem lido',
+}
+
+const avg = (r: SiteReport): number | null => {
+  const { AEO, GEO } = r.scores
+  if (AEO === null && GEO === null) return null
+  const v = [AEO, GEO].filter((x): x is number => x !== null)
+  return Math.round(v.reduce((a, b) => a + b, 0) / v.length)
+}
+
+export function buildExecutiveSummary(company: string, mine: SiteReport, rival: SiteReport): string[] {
+  const m = avg(mine)
+  const r = avg(rival)
+  const out: string[] = []
+
+  // 1. Onde a empresa esta hoje
+  out.push(
+    m === null
+      ? `Não conseguimos acessar o site da ${company} para medir sua visibilidade nas IAs.`
+      : `Hoje a ${company} marca ${m} de 100 em visibilidade quando clientes buscam respostas em IAs como ChatGPT, Gemini e Perplexity.`,
+  )
+
+  // 2. Comparacao em linguagem de corrida
+  if (m !== null && r !== null) {
+    const weight = new Map<Area, number>()
+    for (const c of competitorAdvantages(mine, rival)) {
+      const w = (c.weights.AEO ?? 0) + (c.weights.GEO ?? 0)
+      weight.set(areaOf(c.id), (weight.get(areaOf(c.id)) ?? 0) + w)
+    }
+    const areas = [...weight.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => AREA_RACE[a])
+    if (m > r) {
+      out.push(`Na corrida, você está na frente do concorrente: ${m} contra ${r}.`)
+    } else if (areas.length) {
+      out.push(`O concorrente marca ${r} e aparece na sua frente ${areas.join(' e ')}.`)
+    } else {
+      out.push(`Na corrida, vocês estão lado a lado: ${m} contra ${r} do concorrente.`)
+    }
+  }
+
+  // 3. O que esta em jogo
+  out.push(
+    'Cada vez mais compradores perguntam direto a uma IA quem resolve o problema deles, e não só pesquisam no Google: quem não aparece na resposta nem entra na lista de candidatos.',
+  )
+
+  // 4. Acao numero 1
+  const top = topOpportunities(mine, 1)[0]
+  out.push(
+    top
+      ? `A ação número 1: ${AREA_ACTION[areaOf(top.id)]}.`
+      : 'A ação número 1: manter o que já funciona e acompanhar de perto os movimentos do concorrente.',
+  )
+  return out
+}
+
 export function buildAeoSubject(mine: SiteReport): string {
   return `Relatório preliminar de visibilidade AEO e GEO: ${mine.analysis.host}`
 }
@@ -44,6 +126,7 @@ function scoreBox(label: string, host: string, aeo: number | null, geo: number |
 }
 
 export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): string {
+  const summary = buildExecutiveSummary(company, mine, rival)
   const rows = mine.checks
     .map((c, i) => {
       const r = rival.checks[i]!
@@ -94,6 +177,12 @@ export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): str
               <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 4px;">Olá, ${esc(name)}!</p>
               <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 20px;">Veja como o site da ${esc(company)} se compara ao do concorrente na leitura por mecanismos de resposta (AEO) e por IAs generativas (GEO). Notas de 0 a 100.</p>
 
+              <div style="background:#350001;border:1px solid #AF0002;border-left:4px solid #FA0100;border-radius:12px;padding:18px 20px;margin:0 0 24px;">
+                <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#FA0100;font-weight:bold;margin-bottom:6px;">O essencial em 30 segundos</div>
+                <h2 style="color:#FFFFFF;font-size:17px;margin:0 0 10px;">Resumo para o decisor</h2>
+                ${summary.map((t) => `<p style="color:#FAFAFA;font-size:14px;line-height:1.6;margin:0 0 8px;">${esc(t)}</p>`).join('')}
+              </div>
+
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;"><tr>
                 ${scoreBox('Seu site', mine.analysis.host, mine.scores.AEO, mine.scores.GEO, '#FA0100')}
                 ${scoreBox('Concorrente', rival.analysis.host, rival.scores.AEO, rival.scores.GEO, '#6AD1D2')}
@@ -132,11 +221,14 @@ export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): str
 </html>`
 }
 
-export function buildAeoText({ name, mine, rival }: AeoEmailInput): string {
+export function buildAeoText({ name, company, mine, rival }: AeoEmailInput): string {
   const adv = competitorAdvantages(mine, rival)
   const opps = topOpportunities(mine, 5)
   return [
     `Olá, ${name}!`,
+    '',
+    'RESUMO PARA O DECISOR',
+    ...buildExecutiveSummary(company, mine, rival),
     '',
     'Relatório preliminar de visibilidade AEO e GEO (notas de 0 a 100).',
     `Seu site (${mine.analysis.host}): AEO ${fmt(mine.scores.AEO)} | GEO ${fmt(mine.scores.GEO)}`,
