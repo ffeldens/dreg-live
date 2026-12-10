@@ -95,6 +95,11 @@ async function callAnthropic(model: string, o: CallOpts, search: boolean): Promi
     {
       model,
       max_tokens: o.maxTokens,
+      // Haiku 5.5 pensa por padrao e o raciocinio consome o max_tokens sem
+      // produzir texto visivel; desligar o thinking garante resposta util.
+      // (So o Haiku aceita disabled; no Sonnet 5.5 seria 400.)
+      ...(model.includes('haiku') ? { thinking: { type: 'disabled' } } : {}),
+      output_config: { effort: 'low' },
       ...(o.system ? { system: o.system } : {}),
       messages: [{ role: 'user', content: o.user }],
       ...(search ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] } : {}),
