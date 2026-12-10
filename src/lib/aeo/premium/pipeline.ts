@@ -16,7 +16,9 @@ import type {
 
 // Orcamento de tempo de uma invocacao (maxDuration das rotas = 60s).
 export const START_LIMIT_MS = 20_000 // nao inicia nova rodada depois disso
-export const HARD_MS = 54_000 // aborta tudo que ainda estiver em voo
+// O after() da rota roda dentro dos 60s da funcao: sobra ~15s depois do lote para persistir e fazer o re-kick.
+// Com 54s o kill da Vercel podia cair no meio do kick e a cadeia morria sem ninguem religar.
+export const HARD_MS = 42_000 // aborta tudo que ainda estiver em voo
 const CALL_MS = 18_000
 const LOCK_MS = 75_000
 const CONCURRENCY = 8
