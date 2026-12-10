@@ -7,9 +7,9 @@ let client: Stripe | null = null
 /** `forWebhook`: validar assinatura nao chama a API, entao nao exige a secret key. */
 export function getStripe(forWebhook = false): Stripe {
   if (client) return client
-  const key = process.env.STRIPE_SECRET_KEY || (forWebhook ? 'sk_unused_for_webhook_verification' : '')
+  const key = (process.env.STRIPE_SECRET_KEY || '').trim() || (forWebhook ? 'sk_unused_for_webhook_verification' : '')
   if (!key) throw new Error('STRIPE_SECRET_KEY nao configurada.')
-  client = new Stripe(key)
+  client = new Stripe(key, { timeout: 25_000, maxNetworkRetries: 1 })
   return client
 }
 
