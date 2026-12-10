@@ -6,7 +6,7 @@ import { normalizeSiteInput } from '../url-safety'
 import { buildBrand, detectMentions } from './brands'
 import { costCapUsd, usdBrl } from './config'
 import { sendCustomerFailureEmail, sendInternalAlert, sendPremiumReportEmail } from './email'
-import { askEngine, enabledEngines, hasAnyLlm, internalLlm, parseJson, tokenCostUsd, type LlmOut } from './llm'
+import { abortedCostEstimate, askEngine, enabledEngines, isTimeoutError, hasAnyLlm, internalLlm, parseJson, tokenCostUsd, type LlmOut } from './llm'
 import { buildReport, answerKey } from './report'
 import { fetchBrief } from './site-text'
 import { getStore } from './store'
@@ -185,7 +185,10 @@ async function stageQueries(job: JobRow, hard: AbortSignal) {
         mentions: detectMentions(r.value.text, r.value.citations, brands),
       }
       job.state.answers[key] = rec
-    } else if (!hard.aborted) {
+    } else {
+      // Timeout/abort: o provedor pode ter cobrado mesmo sem resposta; estima pelo pior caso.
+      if (isTimeoutError(r.reason)) track(job, `queries:${e.id}`, abortedCostEstimate(e, q.text))
+      if (hard.aborted) return
       const tries = (job.state.answers[key]?.tries ?? 0) + 1
       job.state.answers[key] = { q: q.id, engine: e.id, text: '', citations: [], mentions: {}, error: String(r.reason?.message ?? r.reason).slice(0, 200), tries }
     }

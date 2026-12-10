@@ -1,5 +1,5 @@
 import 'server-only'
-import { flag } from './config'
+import { flag, num } from './config'
 import type { EngineId, EngineMeta } from './types'
 
 /**
@@ -31,7 +31,7 @@ const mock = () => process.env.AEO_MOCK_LLM === '1'
 // paginas de preco dos provedores e ajuste o que divergir.
 const PRICES: Array<{ re: RegExp; inp: number; out: number }> = [
   { re: /opus/i, inp: 15, out: 75 },
-  { re: /haiku/i, inp: 1, out: 5 },
+  { re: /haiku/i, inp: 0.1, out: 0.5 }, // Haiku 5.5, ate 100K tokens de prompt
   { re: /claude/i, inp: 3, out: 15 },
   { re: /gpt-4\.1-mini|gpt-.*mini/i, inp: 0.4, out: 1.6 },
   { re: /gpt/i, inp: 2.5, out: 10 },
@@ -50,8 +50,9 @@ export function tokenCostUsd(model: string, inTok: number, outTok: number): numb
 const OPENAI_SEARCH_USD = 0.03
 const ANTHROPIC_SEARCH_USD = 0.01
 const PERPLEXITY_REQUEST_USD = 0.005
-// Gemini grounding: cota gratis mensal; acima dela ~US$ 0,035/consulta. Contado como 0.
-const GEMINI_SEARCH_USD = 0
+// Gemini grounding: ha cota gratis mensal, mas ela e compartilhada e nao observavel aqui; acima dela
+// custa ~US$ 0,035/consulta. Conservador: conta sempre (AEO_GEMINI_SEARCH_USD=0 para ignorar a cota).
+const geminiSearchUsd = () => num(process.env.AEO_GEMINI_SEARCH_USD, 0.035)
 
 // ----------------------------------------------------------------- http
 
@@ -231,7 +232,7 @@ async function callGemini(model: string, o: CallOpts, search: boolean): Promise<
     citations: uniq(cites),
     inTok: Number(data.usageMetadata?.promptTokenCount ?? 0),
     outTok: Number(data.usageMetadata?.candidatesTokenCount ?? 0) + Number(data.usageMetadata?.thoughtsTokenCount ?? 0),
-    extraUsd: search ? GEMINI_SEARCH_USD : 0,
+    extraUsd: search ? geminiSearchUsd() : 0,
     model,
   }
 }
@@ -321,6 +322,23 @@ export async function internalLlm(task: 'extract' | 'questions' | 'plan' | 'bran
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('Todos os provedores internos falharam.')
+}
+
+/**
+ * Custo estimado de uma consulta que estourou o tempo/foi abortada: o provedor pode ter cobrado mesmo
+ * sem a resposta chegar. Pior caso: saida cheia (maxTokens) + taxa de busca web do motor.
+ */
+export function abortedCostEstimate(meta: EngineMeta, question: string): LlmOut {
+  const search = meta.id === 'perplexity' ? PERPLEXITY_REQUEST_USD
+    : meta.id === 'chatgpt' ? (meta.search ? OPENAI_SEARCH_USD : 0)
+    : meta.id === 'claude' ? (meta.search ? ANTHROPIC_SEARCH_USD : 0)
+    : meta.search ? geminiSearchUsd() : 0
+  return { text: '', citations: [], inTok: Math.ceil((ENGINE_SYSTEM.length + question.length) / 3.5), outTok: ENGINE_MAX_TOKENS, extraUsd: search, model: meta.model }
+}
+
+export const isTimeoutError = (reason: unknown): boolean => {
+  const e = reason as { name?: string; message?: string } | null
+  return e?.name === 'TimeoutError' || e?.name === 'AbortError' || /aborted|timeout|timed out/i.test(e?.message ?? '')
 }
 
 export function hasAnyLlm(): boolean {
