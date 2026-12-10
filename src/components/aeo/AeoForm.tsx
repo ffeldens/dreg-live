@@ -5,7 +5,7 @@ import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
 
 type Status = 'idle' | 'sending' | 'done' | 'error'
 
-export function AeoForm() {
+export function AeoForm({ premium = false }: { premium?: boolean }) {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState<string | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
@@ -59,7 +59,12 @@ export function AeoForm() {
     return (
       <div className="container-form flex min-h-[100dvh] flex-col justify-center py-8 text-center">
         <h1 className="mb-2 text-2xl font-bold text-paper">Relatório sendo gerado</h1>
-        <p className="text-sm text-mute">Chega no seu e-mail em instantes. Confira também a caixa de spam.</p>
+        <p className="mb-6 text-sm text-mute">Chega no seu e-mail em instantes. Confira também a caixa de spam.</p>
+        {premium && (
+          <a className="btn-secondary" href="/aeo-geo/premium">
+            Quer ver o que as IAs realmente respondem? Conheça o relatório Premium
+          </a>
+        )}
       </div>
     )
   }
@@ -119,6 +124,12 @@ export function AeoForm() {
           {sending ? 'Analisando os dois sites, isso leva alguns segundos...' : 'Gerar meu relatório'}
         </button>
       </form>
+      {premium && (
+        <p className="mt-6 text-center text-xs text-mute">
+          Quer medir o que as IAs realmente respondem sobre sua empresa?{' '}
+          <a className="underline" href="/aeo-geo/premium">Conheça o relatório Premium</a>
+        </p>
+      )}
     </div>
   )
 }

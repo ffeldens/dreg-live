@@ -40,3 +40,17 @@ describe('taxonomia de robos', () => {
     for (const c of CHECKS) expect(c.tip).not.toMatch(/GPTBot(?!\w)/)
   })
 })
+
+import { buildAeoHtml } from './email-aeo'
+describe('e-mail free', () => {
+  const r = scoreSite(site([]))
+  it('CTA premium so com a flag ligada; secao de treinamento sempre', () => {
+    delete process.env.AEO_PREMIUM_ENABLED
+    const off = buildAeoHtml({ name: 'A', company: 'B', mine: r, rival: r })
+    expect(off).not.toContain('/aeo-geo/premium')
+    expect(off).toContain('Política de treinamento de IA')
+    process.env.AEO_PREMIUM_ENABLED = '1'
+    expect(buildAeoHtml({ name: 'A', company: 'B', mine: r, rival: r })).toContain('/aeo-geo/premium')
+    delete process.env.AEO_PREMIUM_ENABLED
+  })
+})

@@ -1,0 +1,51 @@
+import 'server-only'
+import Stripe from 'stripe'
+import { premiumPriceCents, siteBase } from './config'
+import type { JobRow } from './types'
+
+let client: Stripe | null = null
+/** `forWebhook`: validar assinatura nao chama a API, entao nao exige a secret key. */
+export function getStripe(forWebhook = false): Stripe {
+  if (client) return client
+  const key = process.env.STRIPE_SECRET_KEY || (forWebhook ? 'sk_unused_for_webhook_verification' : '')
+  if (!key) throw new Error('STRIPE_SECRET_KEY nao configurada.')
+  client = new Stripe(key)
+  return client
+}
+
+/**
+ * Cria a Checkout Session do relatorio premium. O id do job vai em
+ * client_reference_id e metadata (volta no webhook: vinculo sem heuristica).
+ * Sem payment_method_types: a conta Stripe decide os metodos (cartao, Pix...).
+ */
+export async function createPremiumCheckout(job: Pick<JobRow, 'id' | 'email' | 'company'>): Promise<string> {
+  const base = siteBase()
+  const priceId = process.env.STRIPE_PREMIUM_PRICE_ID
+  const session = await getStripe().checkout.sessions.create({
+    mode: 'payment',
+    client_reference_id: job.id,
+    customer_email: job.email,
+    metadata: { job_id: job.id, product: 'aeo-geo-premium' },
+    payment_intent_data: { metadata: { job_id: job.id, product: 'aeo-geo-premium' } },
+    locale: 'pt-BR',
+    line_items: [
+      priceId
+        ? { price: priceId, quantity: 1 }
+        : {
+            quantity: 1,
+            price_data: {
+              currency: 'brl',
+              unit_amount: premiumPriceCents(),
+              product_data: {
+                name: 'Relatório Premium AEO e GEO',
+                description: 'Visibilidade real nas IAs (ChatGPT, Perplexity, Claude e Gemini) comparada a até 3 concorrentes.',
+              },
+            },
+          },
+    ],
+    success_url: `${base}/aeo-geo/premium/obrigado?job=${job.id}`,
+    cancel_url: `${base}/aeo-geo/premium?cancelado=1`,
+  })
+  if (!session.url) throw new Error('Stripe nao retornou a URL do checkout.')
+  return session.url
+}

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { AeoForm } from '@/components/aeo/AeoForm'
+import { premiumEnabled } from '@/lib/aeo/premium/config'
 
 export const metadata: Metadata = {
   title: 'Avaliação AEO e GEO · Sales Club',
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 }
 
 export default function AeoGeoPage() {
-  return <AeoForm />
+  return <AeoForm premium={premiumEnabled()} />
 }
