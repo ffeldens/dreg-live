@@ -101,7 +101,7 @@ class SupabaseStore implements JobStore {
     const { data, error } = await this.db()
       .from('aeo_premium_jobs')
       .select(
-        'id,created_at,status,stage,name,company,email,site_url,competitor_urls,progress_done,progress_total,progress_label,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,email_sent_at,report_token',
+        'id,created_at,status,stage,name,company,email,site_url,competitor_urls,progress_done,progress_total,progress_label,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,email_sent_at,report_token,pricing:state->pricing',
       )
       .order('created_at', { ascending: false })
       .limit(limit)

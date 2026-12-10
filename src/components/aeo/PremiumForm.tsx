@@ -5,11 +5,40 @@ import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
 
 type Status = 'idle' | 'sending' | 'redirecting' | 'queued' | 'error'
 
-export function PremiumForm({ price }: { price?: string }) {
+export function PremiumForm({ price }: { price: string }) {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState<string | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null)
+  const [promo, setPromo] = useState('')
+  const [promoMsg, setPromoMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [promoPrice, setPromoPrice] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  async function applyPromo() {
+    if (!promo.trim() || checking) return
+    setChecking(true)
+    try {
+      const res = await fetch('/api/aeo-premium/promo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: promo }),
+      })
+      const d = (await res.json().catch(() => ({}))) as { valid?: boolean; price?: string; error?: string }
+      if (!res.ok) setPromoMsg({ ok: false, text: d.error ?? 'Não foi possível validar o código agora.' })
+      else if (d.valid) {
+        setPromoPrice(d.price ?? null)
+        setPromoMsg({ ok: true, text: `Código aplicado: ${d.price} em vez de ${price}.` })
+      } else {
+        setPromoPrice(null)
+        setPromoMsg({ ok: false, text: `Código inválido. Você pode continuar pelo valor de ${price}.` })
+      }
+    } catch {
+      setPromoMsg({ ok: false, text: 'Sem conexão. Tente novamente.' })
+    } finally {
+      setChecking(false)
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -24,6 +53,7 @@ export function PremiumForm({ price }: { price?: string }) {
       siteUrl: String(fd.get('siteUrl') ?? ''),
       competitors,
       pitch: String(fd.get('pitch') ?? ''),
+      promoCode: promo.trim() || undefined,
       lgpd: fd.get('lgpd') === 'on',
       website: String(fd.get('website') ?? ''),
     }
@@ -121,6 +151,22 @@ export function PremiumForm({ price }: { price?: string }) {
         <p className="mt-1 text-xs text-mute">Em 1 frase. Ajuda a gerar perguntas mais fiéis ao seu mercado.</p>
       </div>
 
+      <div>
+        <label className="field-label" htmlFor="promoCode">Código promocional (opcional)</label>
+        <div className="flex gap-2">
+          <input
+            id="promoCode" name="promoCode" type="text" className="field-input" autoComplete="off" autoCapitalize="characters"
+            value={promo} disabled={sending}
+            onChange={(e) => { setPromo(e.target.value); setPromoMsg(null); setPromoPrice(null) }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void applyPromo() } }}
+          />
+          <button type="button" className="btn-secondary shrink-0" onClick={applyPromo} disabled={sending || checking || !promo.trim()}>
+            {checking ? '...' : 'Aplicar'}
+          </button>
+        </div>
+        {promoMsg && <p role="status" className={`mt-1 text-xs ${promoMsg.ok ? 'text-teal' : 'text-brand-vivid'}`}>{promoMsg.text}</p>}
+      </div>
+
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label htmlFor="website">Website</label>
         <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
@@ -134,7 +180,7 @@ export function PremiumForm({ price }: { price?: string }) {
       {error && <p role="alert" className="text-sm text-brand-vivid">{error}</p>}
 
       <button type="submit" className="btn-primary" disabled={sending}>
-        {sending ? 'Preparando o pagamento...' : price ? `Continuar para o pagamento (${price})` : 'Continuar para o pagamento'}
+        {sending ? 'Preparando o pagamento...' : `Continuar para o pagamento (${promoPrice ?? price})`}
       </button>
     </form>
   )

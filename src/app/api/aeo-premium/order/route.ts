@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { normalizeSiteInput, UnsafeUrlError } from '@/lib/aeo/url-safety'
-import { premiumEnabled, stripeConfigured } from '@/lib/aeo/premium/config'
+import { premiumEnabled, priceFor, stripeConfigured } from '@/lib/aeo/premium/config'
 import { sendInternalAlert } from '@/lib/aeo/premium/email'
 import { createPremiumCheckout } from '@/lib/aeo/premium/stripe'
 import { getStore, newToken } from '@/lib/aeo/premium/store'
@@ -21,6 +21,7 @@ const schema = z.object({
   siteUrl: z.string().trim().min(3).max(300),
   competitors: z.array(z.string().trim().max(300)).max(3),
   pitch: z.string().trim().max(400).optional(),
+  promoCode: z.string().trim().max(60).optional(),
   lgpd: z.literal(true, { errorMap: () => ({ message: 'É preciso aceitar o contato.' }) }),
   website: z.string().max(0).optional(), // honeypot
 })
@@ -82,6 +83,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Não conseguimos registrar o pedido agora. Tente novamente.' }, { status: 500 })
   }
 
+  // Preco decidido so aqui no servidor; codigo invalido segue a preco cheio (nao bloqueia a compra).
+  const price = priceFor(input.promoCode)
+  try {
+    await store.update(job.id, {
+      state: { answers: {}, pricing: { code: price.promoApplied ? input.promoCode!.trim() : null, cents: price.cents, fullCents: price.full } },
+    })
+  } catch (err) {
+    console.error('[aeo-premium] gravar pricing no job falhou:', err)
+  }
+
   if (!stripeConfigured()) {
     await sendInternalAlert(`Novo pedido SEM checkout configurado: ${input.company}`, [
       'STRIPE_SECRET_KEY não está configurada; o cliente viu "enviaremos o link de pagamento por e-mail".',
@@ -92,7 +103,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const checkoutUrl = await createPremiumCheckout(job)
+    const checkoutUrl = await createPremiumCheckout(job, price)
     return NextResponse.json({ ok: true, jobId: job.id, checkoutUrl })
   } catch (err) {
     console.error('[aeo-premium] Stripe checkout falhou:', err)

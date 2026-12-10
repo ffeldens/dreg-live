@@ -4,7 +4,8 @@ export type JobStatus = 'pending_payment' | 'paid' | 'processing' | 'done' | 'fa
 export type StageId = 'extract' | 'questions' | 'queries' | 'technical' | 'report' | 'deliver'
 export type EngineId = 'chatgpt' | 'perplexity' | 'claude' | 'gemini'
 export type BrandKey = 'client' | 'c1' | 'c2' | 'c3'
-export type QuestionStage = 'descoberta' | 'consideracao' | 'comparacao' | 'decisao'
+/** 'marca' = pergunta direta sobre uma marca (fora do share of voice: a marca esta na pergunta). */
+export type QuestionStage = 'descoberta' | 'consideracao' | 'comparacao' | 'decisao' | 'marca'
 
 export interface BrandInfo {
   key: BrandKey
@@ -24,6 +25,8 @@ export interface BuyerQuestion {
   id: number
   text: string
   stage: QuestionStage
+  /** so stage 'marca': de qual marca e a pergunta */
+  brand?: BrandKey
 }
 
 export interface Mention {
@@ -38,6 +41,8 @@ export interface AnswerRecord {
   citations: string[]
   mentions: Record<string, Mention>
   error?: string
+  /** tentativas desta consulta (retry individual: ate 3 antes de desistir) */
+  tries?: number
 }
 
 export interface EngineMeta {
@@ -54,6 +59,8 @@ export interface JobState {
   engines?: EngineMeta[]
   answers: Record<string, AnswerRecord>
   technical?: Record<string, SiteReport>
+  /** Preco cobrado e codigo promocional usado (medicao de conversao por canal). */
+  pricing?: { code: string | null; cents: number; fullCents: number }
 }
 
 export interface StageUsage {
@@ -158,6 +165,21 @@ export interface TechRow {
   reachable: boolean
 }
 
+export interface BrandViewEngine {
+  engine: string
+  /** false = a IA admitiu nao conhecer a marca ou deu resposta generica (achado em si) */
+  knows: boolean
+  summary: string
+  excerpt: string
+}
+
+export interface BrandView {
+  key: BrandKey
+  label: string
+  host: string
+  engines: BrandViewEngine[]
+}
+
 export interface ReportData {
   generatedAt: string
   company: string
@@ -179,4 +201,6 @@ export interface ReportData {
   techPlan: ActionItem[]
   contentPlan: ActionItem[]
   brands: { key: BrandKey; label: string; host: string }[]
+  /** "O que as IAs dizem sobre as marcas" (perguntas diretas). Ausente em relatorios antigos. */
+  brandView?: BrandView[]
 }

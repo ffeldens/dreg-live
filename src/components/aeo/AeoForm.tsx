@@ -5,7 +5,7 @@ import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
 
 type Status = 'idle' | 'sending' | 'done' | 'error'
 
-export function AeoForm({ premium = false }: { premium?: boolean }) {
+export function AeoForm({ premium = false, embedded = false }: { premium?: boolean; embedded?: boolean }) {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState<string | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
@@ -57,7 +57,7 @@ export function AeoForm({ premium = false }: { premium?: boolean }) {
 
   if (status === 'done') {
     return (
-      <div className="container-form flex min-h-[100dvh] flex-col justify-center py-8 text-center">
+      <div className={embedded ? 'mx-auto w-full max-w-md py-8 text-center' : 'container-form flex min-h-[100dvh] flex-col justify-center py-8 text-center'}>
         <h1 className="mb-2 text-2xl font-bold text-paper">Relatório sendo gerado</h1>
         <p className="mb-6 text-sm text-mute">Chega no seu e-mail em instantes. Confira também a caixa de spam.</p>
         {premium && (
@@ -71,9 +71,15 @@ export function AeoForm({ premium = false }: { premium?: boolean }) {
 
   const sending = status === 'sending'
   return (
-    <div className="container-form flex min-h-[100dvh] flex-col py-8">
-      <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-brand-vivid">Sales Club</p>
-      <h1 className="mb-1 text-xl font-bold text-paper">Seu site é visto pelas IAs?</h1>
+    <div className={embedded ? 'mx-auto flex w-full max-w-md flex-col' : 'container-form flex min-h-[100dvh] flex-col py-8'}>
+      {embedded ? (
+        <h2 className="mb-1 text-xl font-bold text-paper-pure">Descubra se o seu site está pronto para as IAs</h2>
+      ) : (
+        <>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-brand-vivid">Sales Club</p>
+          <h1 className="mb-1 text-xl font-bold text-paper">Seu site é visto pelas IAs?</h1>
+        </>
+      )}
       <p className="mb-6 text-sm text-mute">
         Avaliação preliminar de AEO e GEO do seu site, comparada à de um concorrente. O relatório chega por e-mail.
       </p>

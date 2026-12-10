@@ -1,6 +1,6 @@
 import 'server-only'
 import Stripe from 'stripe'
-import { premiumPriceCents, siteBase } from './config'
+import { siteBase } from './config'
 import type { JobRow } from './types'
 
 let client: Stripe | null = null
@@ -18,30 +18,30 @@ export function getStripe(forWebhook = false): Stripe {
  * client_reference_id e metadata (volta no webhook: vinculo sem heuristica).
  * Sem payment_method_types: a conta Stripe decide os metodos (cartao, Pix...).
  */
-export async function createPremiumCheckout(job: Pick<JobRow, 'id' | 'email' | 'company'>): Promise<string> {
+export async function createPremiumCheckout(job: Pick<JobRow, 'id' | 'email' | 'company'>, price: { cents: number; promoApplied: boolean }): Promise<string> {
   const base = siteBase()
-  const priceId = process.env.STRIPE_PREMIUM_PRICE_ID
+  const meta = { job_id: job.id, product: 'aeo-geo-premium', promo: price.promoApplied ? '1' : '0' }
+  // Preco dinamico (price_data) a partir dos cents de config: o cobrado nunca diverge do exibido.
+  // STRIPE_PREMIUM_PRICE_ID foi aposentado: um Price fixo nao acomoda o codigo promocional.
   const session = await getStripe().checkout.sessions.create({
     mode: 'payment',
     client_reference_id: job.id,
     customer_email: job.email,
-    metadata: { job_id: job.id, product: 'aeo-geo-premium' },
-    payment_intent_data: { metadata: { job_id: job.id, product: 'aeo-geo-premium' } },
+    metadata: meta,
+    payment_intent_data: { metadata: meta },
     locale: 'pt-BR',
     line_items: [
-      priceId
-        ? { price: priceId, quantity: 1 }
-        : {
-            quantity: 1,
-            price_data: {
-              currency: 'brl',
-              unit_amount: premiumPriceCents(),
-              product_data: {
-                name: 'Relatório Premium AEO e GEO',
-                description: 'Visibilidade real nas IAs (ChatGPT, Perplexity, Claude e Gemini) comparada a até 3 concorrentes.',
-              },
-            },
+      {
+        quantity: 1,
+        price_data: {
+          currency: 'brl',
+          unit_amount: price.cents,
+          product_data: {
+            name: 'Relatório Premium AEO e GEO',
+            description: 'Visibilidade real nas IAs (ChatGPT, Perplexity, Claude e Gemini) comparada a até 3 concorrentes.',
           },
+        },
+      },
     ],
     success_url: `${base}/aeo-geo/premium/obrigado?job=${job.id}`,
     cancel_url: `${base}/aeo-geo/premium?cancelado=1`,

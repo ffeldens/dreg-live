@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { PremiumForm } from '@/components/aeo/PremiumForm'
-import { premiumEnabled } from '@/lib/aeo/premium/config'
+import { formatBRL, premiumEnabled, premiumPriceCents } from '@/lib/aeo/premium/config'
 
 export const metadata: Metadata = {
   title: 'Relatório Premium AEO e GEO · Sales Club',
@@ -18,7 +18,7 @@ const ITEMS = [
 
 export default async function PremiumPage({ searchParams }: { searchParams: Promise<{ cancelado?: string }> }) {
   const sp = await searchParams
-  const price = process.env.NEXT_PUBLIC_AEO_PREMIUM_PRICE
+  const price = formatBRL(premiumPriceCents())
   if (!premiumEnabled()) {
     return (
       <div className="container-form flex min-h-[100dvh] flex-col justify-center py-8 text-center">
@@ -41,7 +41,8 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
           <li key={t} className="flex gap-2"><span className="text-brand-vivid">✓</span><span>{t}</span></li>
         ))}
       </ul>
-      {price && <p className="mb-1 text-lg font-bold text-paper">{price}</p>}
+      <p className="mb-1 text-lg font-bold text-paper">{price}</p>
+      <p className="mb-1 text-xs text-mute">Tem um código do Sales Club? Use no campo &quot;Código promocional&quot; do formulário.</p>
       <p className="mb-6 text-xs text-mute">Pagamento único e seguro (Stripe). Relatório gerado automaticamente e enviado ao seu e-mail em alguns minutos.</p>
       {sp.cancelado && <p className="mb-4 text-sm text-brand-vivid">Pagamento não concluído. Você pode preencher e tentar de novo.</p>}
       <PremiumForm price={price} />
