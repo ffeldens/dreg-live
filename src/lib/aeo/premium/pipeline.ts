@@ -145,6 +145,7 @@ async function stageQuestions(job: JobRow, hard: AbortSignal) {
 }
 
 async function stageQueries(job: JobRow, hard: AbortSignal) {
+  job.state.answers ??= {}
   const { questions = [], engines = [], profile } = job.state
   const brands = profile!.brands
   const pending: { q: BuyerQuestion; e: (typeof engines)[number] }[] = []
