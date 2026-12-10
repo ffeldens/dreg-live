@@ -18,7 +18,7 @@ export function isAdmin(req: Request): boolean {
 
 /** Cron da Vercel manda Bearer CRON_SECRET; aceita tambem o token admin. */
 export function isCron(req: Request): boolean {
-  const s = process.env.CRON_SECRET
+  const s = (process.env.CRON_SECRET || '').trim()
   const h = req.headers.get('authorization') ?? ''
   if (s && h.startsWith('Bearer ') && safeEq(h.slice(7), s)) return true
   return isAdmin(req)

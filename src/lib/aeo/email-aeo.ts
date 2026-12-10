@@ -308,7 +308,7 @@ export function buildAeoText({ name, company, mine, rival }: AeoEmailInput): str
 let client: Resend | null = null
 function getClient(): Resend {
   if (client) return client
-  const key = process.env.RESEND_API_KEY
+  const key = (process.env.RESEND_API_KEY || '').trim()
   if (!key) throw new Error('RESEND_API_KEY nao configurada.')
   client = new Resend(key)
   return client
@@ -321,7 +321,7 @@ export async function sendAeoEmail(
   input: AeoEmailInput,
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
   try {
-    const from = process.env.RESEND_FROM || 'Sales Club <diagnostico@mudacao.com.br>'
+    const from = (process.env.RESEND_FROM || '').trim() || 'Sales Club <diagnostico@mudacao.com.br>'
     const { data, error } = await getClient().emails.send({
       from,
       to,
