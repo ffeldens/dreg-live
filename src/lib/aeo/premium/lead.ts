@@ -18,7 +18,7 @@ export async function postPremiumLead(job: JobRow): Promise<boolean> {
         consentimento: true,
         source: 'aeo-geo-premium',
         produto: 'aeo-geo-premium',
-        mensagem: `AEO/GEO PREMIUM (pago). Site: ${job.site_url} | Concorrentes: ${job.competitor_urls.join(', ')} | Job: ${job.id}`,
+        mensagem: `AEO/GEO PREMIUM (${(job.payment_ref as { provider?: string } | null)?.provider === 'promo' ? 'cortesia, codigo promocional' : 'pago'}). Site: ${job.site_url} | Concorrentes: ${job.competitor_urls.join(', ')} | Job: ${job.id}`,
         page_url: 'https://diagnostico.mudacao.com.br/aeo-geo/premium',
       }),
     })

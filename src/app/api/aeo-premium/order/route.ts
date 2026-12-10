@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import { normalizeSiteInput, UnsafeUrlError } from '@/lib/aeo/url-safety'
-import { premiumEnabled, priceFor, stripeConfigured } from '@/lib/aeo/premium/config'
+import { activateJob } from '@/lib/aeo/premium/activate'
+import { premiumEnabled, priceFor, siteBase, stripeConfigured } from '@/lib/aeo/premium/config'
 import { sendInternalAlert } from '@/lib/aeo/premium/email'
 import { createPremiumCheckout } from '@/lib/aeo/premium/stripe'
 import { getStore, newToken } from '@/lib/aeo/premium/store'
@@ -25,6 +26,18 @@ const schema = z.object({
   lgpd: z.literal(true, { errorMap: () => ({ message: 'É preciso aceitar o contato.' }) }),
   website: z.string().max(0).optional(), // honeypot
 })
+
+// Codigo gratuito vaza facil: limites proprios (nao afetam o fluxo pago).
+const FREE_PER_EMAIL = 2
+const freeHits = new Map<string, number[]>()
+function freeIpAllowed(ip: string): boolean {
+  const now = Date.now()
+  const arr = (freeHits.get(ip) ?? []).filter((t) => now - t < 3_600_000)
+  arr.push(now)
+  freeHits.set(ip, arr)
+  if (freeHits.size > 2000) freeHits.clear()
+  return arr.length <= 3 // 3 por hora por IP (best-effort por instancia)
+}
 
 export async function POST(req: Request) {
   if (!premiumEnabled()) return NextResponse.json({ error: 'Relatório Premium em breve.' }, { status: 503 })
@@ -64,6 +77,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Informe pelo menos 1 concorrente (diferente do seu site).' }, { status: 400 })
   }
 
+  const price = priceFor(input.promoCode)
+  const free = price.promoApplied && price.cents === 0
+  if (free) {
+    if (!freeIpAllowed(getClientIp(req))) {
+      return NextResponse.json({ error: 'Muitos pedidos gratuitos deste dispositivo. Tente mais tarde ou pague pelo valor cheio sem o código.' }, { status: 429 })
+    }
+    if ((await getStore().countFreeByEmail(input.email)) >= FREE_PER_EMAIL) {
+      return NextResponse.json({ error: 'Este e-mail já usou o limite de relatórios gratuitos. Remova o código para continuar pelo valor cheio.' }, { status: 429 })
+    }
+  }
+
   const store = getStore()
   let job
   try {
@@ -84,13 +108,22 @@ export async function POST(req: Request) {
   }
 
   // Preco decidido so aqui no servidor; codigo invalido segue a preco cheio (nao bloqueia a compra).
-  const price = priceFor(input.promoCode)
   try {
     await store.update(job.id, {
-      state: { answers: {}, pricing: { code: price.promoApplied ? input.promoCode!.trim() : null, cents: price.cents, fullCents: price.full } },
+      state: { answers: {}, pricing: { code: price.code, cents: price.cents, fullCents: price.full } },
     })
   } catch (err) {
     console.error('[aeo-premium] gravar pricing no job falhou:', err)
+  }
+
+  if (free) {
+    const paid = await activateJob(job.id, { provider: 'promo', code: price.code, at: new Date().toISOString() })
+    if (!paid) return NextResponse.json({ error: 'Não conseguimos registrar o pedido agora. Tente novamente.' }, { status: 500 })
+    await sendInternalAlert(`Relatório GRATUITO por código: ${input.company}`, [
+      `Código usado: ${price.code} (R$ 0). Job ${job.id} | ${input.name} <${job.email}>`,
+      `Site: ${site} | Concorrentes: ${rivals.join(', ')}`,
+    ])
+    return NextResponse.json({ ok: true, jobId: job.id, checkoutUrl: null, redirectUrl: `${siteBase()}/aeo-geo/premium/obrigado?job=${job.id}` })
   }
 
   if (!stripeConfigured()) {

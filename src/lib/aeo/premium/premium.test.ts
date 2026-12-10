@@ -15,6 +15,8 @@ vi.mock('../analyze', async (orig) => {
     }),
   }
 })
+vi.mock('./lead', () => ({ postPremiumLead: async () => true }))
+vi.mock('./kick', () => ({ kick: async () => true }))
 const sent: unknown[] = []
 const alerts: string[] = []
 vi.mock('./email', () => ({
@@ -132,5 +134,45 @@ describe('preco e codigo promocional', () => {
     expect(formatBRL(4750)).toBe('R$ 47,50')
     delete process.env.AEO_PROMO_CODE
     expect(priceFor('teste123').promoApplied).toBe(false)
+  })
+})
+
+describe('codigos promocionais multiplos', () => {
+  it('parser e precos, inclusive codigo gratuito', async () => {
+    const { parsePromoCodes, priceFor } = await import('./config')
+    expect([...parsePromoCodes(' salesclube:4700, Mudacao27:0 ,lixo, x:-1, y:abc')]).toEqual([['SALESCLUBE', 4700], ['MUDACAO27', 0]])
+    process.env.AEO_PROMO_CODES = 'SALESCLUBE:4700,MUDACAO27:0'
+    expect(priceFor(' mudacao27 ')).toMatchObject({ cents: 0, promoApplied: true, code: 'MUDACAO27' })
+    expect(priceFor('salesclube').cents).toBe(4700)
+    expect(priceFor('outro')).toMatchObject({ cents: 9900, promoApplied: false, code: null })
+    delete process.env.AEO_PROMO_CODES
+  })
+
+  it('/order com codigo de R$ 0: job nasce pago, sem Stripe, limite 2 por e-mail', async () => {
+    process.env.AEO_PROMO_CODES = 'MUDACAO27:0'
+    process.env.AEO_PREMIUM_ENABLED = '1'
+    process.env.AEO_STORE = 'memory'
+    delete process.env.AEO_ADMIN_TOKEN
+    setStoreForTests(new MemoryStore())
+    const { POST } = await import('../../../app/api/aeo-premium/order/route')
+    const mk = (email: string, ip: string) =>
+      new Request('http://x/api/aeo-premium/order', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+        body: JSON.stringify({ name: 'Teste', company: 'Empresa', email, whatsapp: '51999999999', siteUrl: 'salesclub.com.br', competitors: ['rokkets.com.br'], lgpd: true, promoCode: 'mudacao27' }),
+      })
+    const r1 = await POST(mk('felipe@feldens.com', '10.0.0.1'))
+    const b1 = await r1.json()
+    expect(r1.status).toBe(200)
+    expect(b1.redirectUrl).toContain('/aeo-geo/premium/obrigado?job=')
+    expect(b1.checkoutUrl).toBeNull()
+    const { getStore } = await import('./store')
+    const job = (await getStore().get(b1.jobId))!
+    expect(job.status).toBe('paid')
+    expect(job.state.pricing).toMatchObject({ code: 'MUDACAO27', cents: 0 })
+    expect((await POST(mk('felipe@feldens.com', '10.0.0.2'))).status).toBe(200)
+    expect((await POST(mk('felipe@feldens.com', '10.0.0.3'))).status).toBe(429)
+    delete process.env.AEO_PROMO_CODES
+    delete process.env.AEO_PREMIUM_ENABLED
   })
 })

@@ -20,6 +20,8 @@ export interface JobStore {
   /** Registra evento do webhook. false = ja visto (duplicado). */
   recordEvent(id: string, ev: { type: string; jobId?: string | null; outcome?: string; payload?: unknown }): Promise<boolean>
   list(limit: number): Promise<JobRow[]>
+  /** Jobs de preco 0 (codigo gratuito) ja criados para este e-mail. */
+  countFreeByEmail(email: string): Promise<number>
 }
 
 export const newToken = () => randomBytes(24).toString('hex')
@@ -97,6 +99,15 @@ class SupabaseStore implements JobStore {
     }
     return true
   }
+  async countFreeByEmail(email: string) {
+    const { count, error } = await this.db()
+      .from('aeo_premium_jobs')
+      .select('id', { count: 'exact', head: true })
+      .eq('email', email.toLowerCase())
+      .eq('state->pricing->>cents', '0')
+    if (error) throw new Error(error.message)
+    return count ?? 0
+  }
   async list(limit: number) {
     const { data, error } = await this.db()
       .from('aeo_premium_jobs')
@@ -167,6 +178,9 @@ class MemoryStore implements JobStore {
     if (mem().events.has(id)) return false
     mem().events.add(id)
     return true
+  }
+  async countFreeByEmail(email: string) {
+    return [...mem().jobs.values()].filter((r) => r.email === email.toLowerCase() && r.state.pricing?.cents === 0).length
   }
   async list(limit: number) {
     return [...mem().jobs.values()].slice(-limit).reverse().map((r) => structuredClone(r))

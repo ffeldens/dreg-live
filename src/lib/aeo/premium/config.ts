@@ -36,17 +36,35 @@ export const adminToken = () => process.env.AEO_ADMIN_TOKEN || ''
 export const stripeConfigured = () => !!process.env.STRIPE_SECRET_KEY
 export const premiumPriceCents = () => num(process.env.AEO_PREMIUM_PRICE_CENTS, 9900)
 
-// Codigo promocional (valor so em env; nunca aparece em pagina publica).
-const promoCode = () => (process.env.AEO_PROMO_CODE || '').trim()
+// Codigos promocionais (valores so em env; nunca em pagina publica).
+// AEO_PROMO_CODES="SALESCLUBE:4700,MUDACAO27:0" (codigo:centavos). Compat: AEO_PROMO_CODE + AEO_PROMO_PRICE_CENTS.
 export const promoPriceCents = () => num(process.env.AEO_PROMO_PRICE_CENTS, 4700)
 
+/** "A:4700, b:0" -> Map(A -> 4700, B -> 0), chaves em caixa alta. Itens invalidos sao ignorados. */
+export function parsePromoCodes(raw: string | undefined): Map<string, number> {
+  const m = new Map<string, number>()
+  for (const part of (raw ?? '').split(',')) {
+    const [code, cents] = part.split(':').map((x) => x.trim())
+    const n = Number(cents)
+    if (code && cents !== undefined && cents !== '' && Number.isInteger(n) && n >= 0) m.set(code.toUpperCase(), n)
+  }
+  return m
+}
+
+function promoTable(): Map<string, number> {
+  const t = parsePromoCodes(process.env.AEO_PROMO_CODES)
+  const legacy = (process.env.AEO_PROMO_CODE || '').trim().toUpperCase()
+  if (legacy && !t.has(legacy)) t.set(legacy, promoPriceCents())
+  return t
+}
+
 /** Preco a cobrar para o codigo informado (case-insensitive, com trim). Invalido/vazio = preco cheio. */
-export function priceFor(code?: string | null): { cents: number; full: number; promoApplied: boolean } {
+export function priceFor(code?: string | null): { cents: number; full: number; promoApplied: boolean; code: string | null } {
   const full = premiumPriceCents()
-  const expected = promoCode().toLowerCase()
-  const given = (code ?? '').trim().toLowerCase()
-  if (expected && given && given === expected) return { cents: Math.min(promoPriceCents(), full), full, promoApplied: true }
-  return { cents: full, full, promoApplied: false }
+  const key = (code ?? '').trim().toUpperCase()
+  const cents = key ? promoTable().get(key) : undefined
+  if (cents !== undefined) return { cents: Math.min(cents, full), full, promoApplied: true, code: key }
+  return { cents: full, full, promoApplied: false, code: null }
 }
 
 /** 9900 -> "R$ 99"; 9950 -> "R$ 99,50". Unica fonte dos textos de preco. */

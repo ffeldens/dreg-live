@@ -24,11 +24,11 @@ export function PremiumForm({ price }: { price: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: promo }),
       })
-      const d = (await res.json().catch(() => ({}))) as { valid?: boolean; price?: string; error?: string }
+      const d = (await res.json().catch(() => ({}))) as { valid?: boolean; free?: boolean; price?: string; error?: string }
       if (!res.ok) setPromoMsg({ ok: false, text: d.error ?? 'Não foi possível validar o código agora.' })
       else if (d.valid) {
-        setPromoPrice(d.price ?? null)
-        setPromoMsg({ ok: true, text: `Código aplicado: ${d.price} em vez de ${price}.` })
+        setPromoPrice(d.free ? 'grátis' : (d.price ?? null))
+        setPromoMsg({ ok: true, text: d.free ? 'Código aplicado: seu relatório é gratuito.' : `Código aplicado: ${d.price} em vez de ${price}.` })
       } else {
         setPromoPrice(null)
         setPromoMsg({ ok: false, text: `Código inválido. Você pode continuar pelo valor de ${price}.` })
@@ -80,10 +80,14 @@ export function PremiumForm({ price }: { price: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
-      const data = (await res.json().catch(() => ({}))) as { error?: string; checkoutUrl?: string | null }
+      const data = (await res.json().catch(() => ({}))) as { error?: string; checkoutUrl?: string | null; redirectUrl?: string }
       if (!res.ok) {
         setError(data.error ?? 'Algo deu errado. Tente novamente.')
         setStatus('error')
+        return
+      }
+      if (data.redirectUrl) {
+        window.location.href = data.redirectUrl
         return
       }
       if (data.checkoutUrl) {
@@ -180,7 +184,7 @@ export function PremiumForm({ price }: { price: string }) {
       {error && <p role="alert" className="text-sm text-brand-vivid">{error}</p>}
 
       <button type="submit" className="btn-primary" disabled={sending}>
-        {sending ? 'Preparando o pagamento...' : `Continuar para o pagamento (${promoPrice ?? price})`}
+        {sending ? 'Preparando o pagamento...' : promoPrice === 'grátis' ? 'Gerar meu relatório grátis' : `Continuar para o pagamento (${promoPrice ?? price})`}
       </button>
     </form>
   )
