@@ -1,4 +1,4 @@
-import { AI_CRAWLERS, type CrawlerName, type SiteAnalysis, type Tri } from './analyze'
+import { AI_CRAWLERS, SEARCH_BOTS, TRAINING_BOTS, type CrawlerName, type SiteAnalysis, type Tri } from './analyze'
 
 /**
  * Pesos simples e transparentes. Cada dimensao soma 100 pontos.
@@ -33,9 +33,9 @@ const crawlerCheck = (
   consequence: string,
 ): CheckDef => ({
   id: `crawler:${name}`,
-  label: `Robots libera o ${name}`,
+  label: `Robots libera o ${name} (busca)`,
   weights: { GEO: weight },
-  tip: `Seu robots.txt bloqueia o ${name}: ${consequence}. Remova a regra Disallow para esse robô.`,
+  tip: `Seu robots.txt bloqueia o ${name}, robô de busca: ${consequence}. Remova a regra Disallow para esse robô.`,
   evaluate: (s) => crawler(s, name),
 })
 
@@ -120,15 +120,15 @@ export const CHECKS: CheckDef[] = [
     evaluate: (s) => s.wwwCoherent,
   },
   // ---- GEO
-  crawlerCheck('GPTBot', 8, 'você está invisível para o ChatGPT'),
-  crawlerCheck('ClaudeBot', 6, 'você está fora do treinamento e da leitura do Claude'),
-  crawlerCheck('Claude-SearchBot', 6, 'o Claude não consegue buscar seu site para responder usuários'),
+  crawlerCheck('OAI-SearchBot', 10, 'a busca do ChatGPT não consegue incluir seu site nas respostas'),
+  crawlerCheck('ChatGPT-User', 3, 'o ChatGPT não abre suas páginas quando um usuário pede'),
   crawlerCheck('PerplexityBot', 6, 'o Perplexity não indexa seu site'),
   crawlerCheck('Perplexity-User', 3, 'o Perplexity não abre suas páginas quando um usuário pede'),
-  crawlerCheck('Google-Extended', 6, 'você fica fora do Gemini e das respostas generativas do Google'),
-  crawlerCheck('CCBot', 3, 'você fica fora do Common Crawl, base de muitos modelos de IA'),
-  crawlerCheck('Applebot-Extended', 3, 'você fica fora dos recursos de IA da Apple'),
-  crawlerCheck('Bingbot', 4, 'você perde o Bing, que alimenta o Copilot e o ChatGPT com busca'),
+  crawlerCheck('Claude-SearchBot', 6, 'o Claude não consegue buscar seu site para responder usuários'),
+  crawlerCheck('Claude-User', 3, 'o Claude não abre suas páginas quando um usuário pede'),
+  crawlerCheck('Googlebot', 7, 'você sai da busca do Google e das respostas de IA do Google (AI Overviews)'),
+  crawlerCheck('Applebot', 3, 'você fica fora da busca da Apple, que alimenta recursos como o Siri'),
+  crawlerCheck('Bingbot', 4, 'você perde o Bing, que alimenta o Copilot e outras IAs com busca'),
   {
     id: 'llms',
     label: 'llms.txt publicado',
@@ -238,4 +238,18 @@ export function competitorAdvantages(mine: SiteReport, rival: SiteReport): Check
   return mine.checks.filter((c, i) => c.pass === false && rival.checks[i]!.pass === true)
 }
 
-export { AI_CRAWLERS }
+export interface TrainingBotRow {
+  bot: string
+  /** true = bloqueado, false = permitido, null = nao avaliado */
+  blocked: boolean | null
+}
+
+/** Politica de treinamento de IA: informativa, fora da nota. */
+export function trainingPolicy(analysis: SiteAnalysis): TrainingBotRow[] {
+  return TRAINING_BOTS.map((bot) => ({
+    bot,
+    blocked: analysis.robots.crawlers ? analysis.robots.crawlers[bot] === 'blocked' : null,
+  }))
+}
+
+export { AI_CRAWLERS, SEARCH_BOTS, TRAINING_BOTS }

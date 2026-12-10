@@ -4,6 +4,7 @@ import { FULL_DIAGNOSIS_URL } from '../diagnosis-copy'
 import {
   competitorAdvantages,
   topOpportunities,
+  trainingPolicy,
   type SiteReport,
 } from './scoring'
 
@@ -31,7 +32,7 @@ function areaOf(id: string): Area {
 }
 
 const AREA_RACE: Record<Area, string> = {
-  access: 'na liberação do acesso das IAs ao site',
+  access: 'no acesso dos robôs de busca das IAs ao site',
   summary: 'no resumo do negócio entregue às IAs',
   identity: 'na forma como a empresa é apresentada às IAs',
   faq: 'nas respostas às dúvidas dos clientes',
@@ -40,7 +41,7 @@ const AREA_RACE: Record<Area, string> = {
 }
 
 const AREA_ACTION: Record<Area, string> = {
-  access: 'liberar o acesso das IAs ao seu site, hoje parte delas é barrada na porta',
+  access: 'liberar o acesso dos robôs de busca das IAs (ChatGPT, Claude, Perplexity e Google) ao seu site, hoje parte deles é barrada na porta',
   summary: 'entregar às IAs um resumo claro do que sua empresa faz e vende',
   identity: 'dizer às IAs, de forma organizada, quem é sua empresa e o que ela oferece',
   faq: 'responder no site as perguntas que o cliente faz antes de comprar',
@@ -63,8 +64,8 @@ export function buildExecutiveSummary(company: string, mine: SiteReport, rival: 
   // 1. Onde a empresa esta hoje
   out.push(
     m === null
-      ? `Não conseguimos acessar o site da ${company} para medir sua visibilidade nas IAs.`
-      : `Hoje a ${company} marca ${m} de 100 em visibilidade quando clientes buscam respostas em IAs como ChatGPT, Gemini e Perplexity.`,
+      ? `Não conseguimos acessar o site da ${company} para avaliar sua prontidão técnica para as IAs.`
+      : `Na avaliação técnica preliminar, a ${company} marca ${m} de 100 em prontidão do site para ser encontrado e citado por IAs como ChatGPT, Gemini e Perplexity. A nota mede a preparação técnica do site, não a posição real da empresa nas respostas das IAs.`,
   )
 
   // 2. Comparacao em linguagem de corrida
@@ -76,11 +77,11 @@ export function buildExecutiveSummary(company: string, mine: SiteReport, rival: 
     }
     const areas = [...weight.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => AREA_RACE[a])
     if (m > r) {
-      out.push(`Na corrida, você está na frente do concorrente: ${m} contra ${r}.`)
+      out.push(`Na avaliação técnica, você está na frente do concorrente: ${m} contra ${r}.`)
     } else if (areas.length) {
       out.push(`O concorrente marca ${r} e aparece na sua frente ${areas.join(' e ')}.`)
     } else {
-      out.push(`Na corrida, vocês estão lado a lado: ${m} contra ${r} do concorrente.`)
+      out.push(`Na avaliação técnica, vocês estão lado a lado: ${m} contra ${r} do concorrente.`)
     }
   }
 
@@ -100,7 +101,7 @@ export function buildExecutiveSummary(company: string, mine: SiteReport, rival: 
 }
 
 export function buildAeoSubject(mine: SiteReport): string {
-  return `Relatório preliminar de visibilidade AEO e GEO: ${mine.analysis.host}`
+  return `Avaliação técnica preliminar de AEO e GEO: ${mine.analysis.host}`
 }
 
 const fmt = (n: number | null) => (n === null ? 'n/d' : String(n))
@@ -123,6 +124,48 @@ function scoreBox(label: string, host: string, aeo: number | null, geo: number |
         <div style="font-size:34px;font-weight:800;color:${accent};line-height:1.1;">${fmt(geo)}</div>
       </div>
     </td>`
+}
+
+function trainingCell(blocked: boolean | null): string {
+  if (blocked === null) return '<span style="color:#54595F;font-size:11px;">não avaliado</span>'
+  return blocked
+    ? '<span style="color:#FAFAFA;font-size:12px;">bloqueia</span>'
+    : '<span style="color:#FAFAFA;font-size:12px;">permite</span>'
+}
+
+const TRAINING_EXPLAIN =
+  'Estes robôs coletam conteúdo para treinar modelos de IA. São controles independentes da busca: bloquear ou permitir é uma escolha legítima de proteção do seu conteúdo e não muda se o site aparece nas respostas das IAs. Por isso não entram na nota nem geram recomendação.'
+
+export function trainingHtml(mine: SiteReport, rival: SiteReport): string {
+  const a = trainingPolicy(mine.analysis)
+  const b = trainingPolicy(rival.analysis)
+  const rows = a
+    .map(
+      (t, i) => `
+      <tr>
+        <td style="padding:6px;border-bottom:1px solid #1F2124;font-size:13px;color:#FAFAFA;">${esc(t.bot)}</td>
+        <td align="center" style="padding:6px;border-bottom:1px solid #1F2124;width:90px;">${trainingCell(t.blocked)}</td>
+        <td align="center" style="padding:6px;border-bottom:1px solid #1F2124;width:90px;">${trainingCell(b[i]!.blocked)}</td>
+      </tr>`,
+    )
+    .join('')
+  return `<h2 style="color:#FFFFFF;font-size:17px;margin:0 0 8px;">Política de treinamento de IA</h2>
+              <p style="color:#FAFAFA;font-size:13px;line-height:1.6;margin:0 0 10px;">${esc(TRAINING_EXPLAIN)}</p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+                <tr>
+                  <td style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Robô de treinamento</td>
+                  <td align="center" style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Você</td>
+                  <td align="center" style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Concorrente</td>
+                </tr>
+                ${rows}
+              </table>`
+}
+
+export function trainingText(mine: SiteReport, rival: SiteReport): string[] {
+  const a = trainingPolicy(mine.analysis)
+  const b = trainingPolicy(rival.analysis)
+  const w = (x: boolean | null) => (x === null ? 'n/d' : x ? 'bloqueia' : 'permite')
+  return ['POLÍTICA DE TREINAMENTO DE IA (informativa, fora da nota)', TRAINING_EXPLAIN, ...a.map((t, i) => `- ${t.bot}: você ${w(t.blocked)} | concorrente ${w(b[i]!.blocked)}`)]
 }
 
 export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): string {
@@ -169,13 +212,13 @@ export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): str
           <tr>
             <td style="background:#AF0002;padding:20px 28px;">
               <span style="color:#FAFAFA;font-size:13px;letter-spacing:1px;text-transform:uppercase;">Sales Club</span>
-              <h1 style="color:#FFFFFF;font-size:20px;margin:6px 0 0;">Relatório preliminar de visibilidade AEO e GEO</h1>
+              <h1 style="color:#FFFFFF;font-size:20px;margin:6px 0 0;">Avaliação técnica preliminar de AEO e GEO</h1>
             </td>
           </tr>
           <tr>
             <td style="padding:28px;">
               <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 4px;">Olá, ${esc(name)}!</p>
-              <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 20px;">Veja como o site da ${esc(company)} se compara ao do concorrente na leitura por mecanismos de resposta (AEO) e por IAs generativas (GEO). Notas de 0 a 100.</p>
+              <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 20px;">Veja como o site da ${esc(company)} se compara ao do concorrente na leitura por mecanismos de resposta (AEO) e por IAs generativas (GEO). Avaliação técnica preliminar (0 a 100): mede a prontidão técnica do site, não a posição medida nas respostas das IAs.</p>
 
               <div style="background:#350001;border:1px solid #AF0002;border-left:4px solid #FA0100;border-radius:12px;padding:18px 20px;margin:0 0 24px;">
                 <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#FA0100;font-weight:bold;margin-bottom:6px;">O essencial em 30 segundos</div>
@@ -205,7 +248,9 @@ export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): str
                 ${rows}
               </table>
 
-              <p style="color:#54595F;font-size:12px;line-height:1.5;margin:0 0 20px;">Avaliação preliminar e automatizada, baseada em leituras públicas da home, do robots.txt, do sitemap e do llms.txt. Ela não substitui uma auditoria completa e pode não captar regras aplicadas por firewall ou conteúdo carregado só por JavaScript. Pesos: AEO (title 10, meta 10, canonical 5, noindex 10, H1 5, JSON-LD 15, FAQ 15, schema de oferta 10, sitemap 10, HTTPS 5, www 5) e GEO (robôs de IA 45, llms.txt 15, Organization 12, sameAs 8, WebSite 4, texto acessível 10, noindex 6). Itens não avaliados ficam fora do cálculo.</p>
+              ${trainingHtml(mine, rival)}
+
+              <p style="color:#54595F;font-size:12px;line-height:1.5;margin:0 0 20px;">Avaliação preliminar e automatizada, baseada em leituras públicas da home, do robots.txt, do sitemap e do llms.txt. Ela não substitui uma auditoria completa e pode não captar regras aplicadas por firewall ou conteúdo carregado só por JavaScript. Pesos: AEO (title 10, meta 10, canonical 5, noindex 10, H1 5, JSON-LD 15, FAQ 15, schema de oferta 10, sitemap 10, HTTPS 5, www 5) e GEO (robôs de busca de IA 45, llms.txt 15, Organization 12, sameAs 8, WebSite 4, texto acessível 10, noindex 6). Itens não avaliados ficam fora do cálculo.</p>
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
                 <td align="center">
@@ -230,7 +275,7 @@ export function buildAeoText({ name, company, mine, rival }: AeoEmailInput): str
     'RESUMO PARA O DECISOR',
     ...buildExecutiveSummary(company, mine, rival),
     '',
-    'Relatório preliminar de visibilidade AEO e GEO (notas de 0 a 100).',
+    'Avaliação técnica preliminar de AEO e GEO (0 a 100): mede a prontidão técnica do site, não a posição medida nas respostas das IAs.',
     `Seu site (${mine.analysis.host}): AEO ${fmt(mine.scores.AEO)} | GEO ${fmt(mine.scores.GEO)}`,
     `Concorrente (${rival.analysis.host}): AEO ${fmt(rival.scores.AEO)} | GEO ${fmt(rival.scores.GEO)}`,
     '',
@@ -239,6 +284,8 @@ export function buildAeoText({ name, company, mine, rival }: AeoEmailInput): str
     '',
     'Top oportunidades:',
     ...(opps.length ? opps.map((o, i) => `${i + 1}. ${o.tip}`) : ['Nenhuma falha encontrada.']),
+    '',
+    ...trainingText(mine, rival),
     '',
     'Avaliação preliminar e automatizada; não substitui uma auditoria completa.',
     `Diagnóstico comercial completo: ${FULL_DIAGNOSIS_URL}`,
