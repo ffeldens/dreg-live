@@ -7,6 +7,7 @@ import { analyzeSite } from '@/lib/aeo/analyze'
 import { scoreSite } from '@/lib/aeo/scoring'
 import { normalizeSiteInput, UnsafeUrlError } from '@/lib/aeo/url-safety'
 import { sendAeoEmail } from '@/lib/aeo/email-aeo'
+import { runTeaser, type TeaserResult } from '@/lib/aeo/teaser'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -116,7 +117,15 @@ export async function POST(req: Request) {
   const rival = scoreSite(rivalA)
   const scores = { mine: mine.scores, rival: rival.scores }
 
-  const email = await sendAeoEmail(input.email, { name: input.name, company: input.company, mine, rival })
+  // Teaser de presenca em IAs: opcional, com prazo curto; qualquer falha = relatorio sai sem a secao.
+  let teaser: TeaserResult | null = null
+  try {
+    teaser = await runTeaser({ company: input.company, mine: mineA, rival: rivalA })
+  } catch (err) {
+    console.error('[aeo-geo] teaser falhou (ignorado):', err)
+  }
+
+  const email = await sendAeoEmail(input.email, { name: input.name, company: input.company, mine, rival, teaser })
 
   // Efeitos laterais best-effort, depois do e-mail e sem derrubar a resposta.
   await Promise.all([

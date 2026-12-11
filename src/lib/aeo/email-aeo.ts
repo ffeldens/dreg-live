@@ -8,6 +8,7 @@ import {
   trainingPolicy,
   type SiteReport,
 } from './scoring'
+import { teaserCopy, type TeaserResult } from './teaser'
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -17,6 +18,8 @@ export interface AeoEmailInput {
   company: string
   mine: SiteReport
   rival: SiteReport
+  /** mini-sonda de presenca em IAs; ausente quando desligada, sem key, estourou o tempo ou falhou */
+  teaser?: TeaserResult | null
 }
 
 // ------------------------------------------------ resumo para o decisor
@@ -171,7 +174,29 @@ export function trainingText(mine: SiteReport, rival: SiteReport): string[] {
   return ['POLÍTICA DE TREINAMENTO DE IA (informativa, fora da nota)', TRAINING_EXPLAIN, ...a.map((t, i) => `- ${t.bot}: você ${w(t.blocked)} | concorrente ${w(b[i]!.blocked)}`)]
 }
 
-export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): string {
+export function teaserHtml(t: TeaserResult | null | undefined): string {
+  if (!t) return ''
+  const c = teaserCopy(t)
+  const cta = premiumEnabled()
+    ? `<a href="${PREMIUM_URL}" style="display:inline-block;background:#AF0002;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:13px;padding:9px 18px;border-radius:8px;">Ver o relatório completo</a>`
+    : ''
+  return `<div style="background:#0C0C0C;border:1px solid #1F2124;border-radius:12px;padding:18px 20px;margin:0 0 24px;">
+                <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6AD1D2;font-weight:bold;margin-bottom:6px;">Teaser</div>
+                <h2 style="color:#FFFFFF;font-size:17px;margin:0 0 10px;">Sua marca nas respostas das IAs</h2>
+                <p style="color:#FAFAFA;font-size:14px;line-height:1.6;margin:0 0 8px;">${esc(c.headline)}</p>
+                ${c.example ? `<p style="color:#FAFAFA;font-size:13px;line-height:1.6;margin:0 0 8px;">${esc(c.example)}</p>` : ''}
+                <p style="color:#54595F;font-size:12px;line-height:1.5;margin:0 0 ${cta ? '12px' : '0'};">${esc(c.disclaimer)}</p>
+                ${cta}
+              </div>`
+}
+
+export function teaserText(t: TeaserResult | null | undefined): string[] {
+  if (!t) return []
+  const c = teaserCopy(t)
+  return ['TEASER: SUA MARCA NAS RESPOSTAS DAS IAS', c.headline, ...(c.example ? [c.example] : []), c.disclaimer, ...(premiumEnabled() ? [`Relatório completo: ${PREMIUM_URL}`] : []), '']
+}
+
+export function buildAeoHtml({ name, company, mine, rival, teaser }: AeoEmailInput): string {
   const summary = buildExecutiveSummary(company, mine, rival)
   const premiumBlock = premiumEnabled()
     ? `<div style="border:1px solid #AF0002;border-radius:12px;padding:16px 18px;margin:0 0 20px;text-align:center;">
@@ -236,6 +261,8 @@ export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): str
                 ${summary.map((t) => `<p style="color:#FAFAFA;font-size:14px;line-height:1.6;margin:0 0 8px;">${esc(t)}</p>`).join('')}
               </div>
 
+              ${teaserHtml(teaser)}
+
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;"><tr>
                 ${scoreBox('Seu site', mine.analysis.host, mine.scores.AEO, mine.scores.GEO, '#FA0100')}
                 ${scoreBox('Concorrente', rival.analysis.host, rival.scores.AEO, rival.scores.GEO, '#6AD1D2')}
@@ -278,7 +305,7 @@ export function buildAeoHtml({ name, company, mine, rival }: AeoEmailInput): str
 </html>`
 }
 
-export function buildAeoText({ name, company, mine, rival }: AeoEmailInput): string {
+export function buildAeoText({ name, company, mine, rival, teaser }: AeoEmailInput): string {
   const adv = competitorAdvantages(mine, rival)
   const opps = topOpportunities(mine, 5)
   return [
@@ -287,6 +314,7 @@ export function buildAeoText({ name, company, mine, rival }: AeoEmailInput): str
     'RESUMO PARA O DECISOR',
     ...buildExecutiveSummary(company, mine, rival),
     '',
+    ...teaserText(teaser),
     'Avaliação técnica preliminar de AEO e GEO (0 a 100): mede a prontidão técnica do site, não a posição medida nas respostas das IAs.',
     `Seu site (${mine.analysis.host}): AEO ${fmt(mine.scores.AEO)} | GEO ${fmt(mine.scores.GEO)}`,
     `Concorrente (${rival.analysis.host}): AEO ${fmt(rival.scores.AEO)} | GEO ${fmt(rival.scores.GEO)}`,
