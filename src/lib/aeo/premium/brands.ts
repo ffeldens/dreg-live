@@ -65,16 +65,33 @@ export function buildBrand(key: BrandKey, label: string, host: string, extra: st
   return { key, label, host: hostOf(host), aliases }
 }
 
-/** Menção por nome (texto) ou dominio no texto; "cited" = dominio nas citacoes. */
+/** Posicao (no texto normalizado) da primeira ocorrencia da marca por nome ou dominio; -1 se nao aparece no texto. */
+export function firstMatchIndex(normText: string, brand: BrandInfo): number {
+  let best = -1
+  const consider = (i: number) => {
+    if (i >= 0 && (best < 0 || i < best)) best = i
+  }
+  for (const a of brand.aliases) consider(normText.search(new RegExp(`(?<![\\p{L}\\p{N}])${escRe(a)}(?![\\p{L}\\p{N}])`, 'u')))
+  consider(normText.indexOf(brand.host))
+  return best
+}
+
+/**
+ * Menção por nome (texto) ou dominio no texto; "cited" = dominio nas citacoes.
+ * `rank` = ordem de citacao no texto entre as marcas do painel (1 = primeira marca citada); empate de posicao
+ * compartilha o rank; ausente quando a marca so foi detectada pelas citacoes (sem aparecer no texto).
+ */
 export function detectMentions(text: string, citations: string[], brands: BrandInfo[]): Record<string, Mention> {
   const t = norm(text)
   const citeHosts = citations.map(hostOf)
+  const idx = Object.fromEntries(brands.map((b) => [b.key, firstMatchIndex(t, b)]))
   const out: Record<string, Mention> = {}
   for (const b of brands) {
-    const byName = b.aliases.some((a) => new RegExp(`(?<![\\p{L}\\p{N}])${escRe(a)}(?![\\p{L}\\p{N}])`, 'u').test(t))
-    const byHostInText = t.includes(b.host)
+    const inText = idx[b.key]! >= 0
     const cited = citeHosts.some((h) => h === b.host || h.endsWith(`.${b.host}`))
-    out[b.key] = { mentioned: byName || byHostInText || cited, cited }
+    const m: Mention = { mentioned: inText || cited, cited }
+    if (inText) m.rank = 1 + brands.filter((o) => idx[o.key]! >= 0 && idx[o.key]! < idx[b.key]!).length
+    out[b.key] = m
   }
   return out
 }

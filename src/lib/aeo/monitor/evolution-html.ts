@@ -17,8 +17,11 @@ const btn = (href: string, label: string, bg: string) =>
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })
 
-/** Grafico de linhas em SVG puro (sem lib): share of voice por marca ao longo das rodadas. */
-export function lineChart(brands: SeriesBrand[], points: SeriesPoint[]): string {
+export type ChartMetric = 'share' | 'presence'
+const METRIC_LABEL: Record<ChartMetric, string> = { share: 'share of voice', presence: 'presença nas respostas' }
+
+/** Grafico de linhas em SVG puro (sem lib): share of voice ou presenca por marca ao longo das rodadas. */
+export function lineChart(brands: SeriesBrand[], points: SeriesPoint[], metric: ChartMetric = 'share'): string {
   if (!points.length) return ''
   const W = 640
   const H = 220
@@ -28,7 +31,7 @@ export function lineChart(brands: SeriesBrand[], points: SeriesPoint[]): string 
   const padB = 28
   const iw = W - padL - padR
   const ih = H - padT - padB
-  const max = Math.max(20, ...points.flatMap((p) => Object.values(p.share)))
+  const max = Math.max(20, ...points.flatMap((p) => Object.values(p[metric])))
   const top = Math.ceil(max / 10) * 10
   const x = (i: number) => padL + (points.length === 1 ? iw / 2 : (i / (points.length - 1)) * iw)
   const y = (v: number) => padT + ih - (v / top) * ih
@@ -44,7 +47,7 @@ export function lineChart(brands: SeriesBrand[], points: SeriesPoint[]): string 
   const lines = brands
     .map((b, bi) => {
       const color = COLORS[bi % COLORS.length]!
-      const pts = points.map((p, i) => (p.share[b.host] === undefined ? null : { x: x(i), y: y(p.share[b.host]!), v: p.share[b.host]! }))
+      const pts = points.map((p, i) => (p[metric][b.host] === undefined ? null : { x: x(i), y: y(p[metric][b.host]!), v: p[metric][b.host]! }))
       const path = pts.filter(Boolean).map((q) => `${q!.x},${q!.y}`).join(' ')
       const dots = pts
         .map((q, i) => (q ? `<circle cx="${q.x}" cy="${q.y}" r="${b.isClient ? 4 : 3}" fill="${color}"><title>${esc(b.label)}, ${esc(shortDate(points[i]!.at))}: ${q.v}%</title></circle>` : ''))
@@ -56,7 +59,7 @@ export function lineChart(brands: SeriesBrand[], points: SeriesPoint[]): string 
     .map((b, bi) => `<span style="display:inline-block;margin:0 14px 4px 0;font-size:12px;color:${C.txt};"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COLORS[bi % COLORS.length]};margin-right:6px;"></span>${esc(b.label)}${b.isClient ? ' (você)' : ''}</span>`)
     .join('')
   return `<div style="margin:0 0 6px;">${legend}</div>
-    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Evolução do share of voice por marca, rodada a rodada" style="max-width:100%;height:auto;">${grid}${xlabels}${lines}</svg>`
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Evolução de ${METRIC_LABEL[metric]} por marca, medição a medição" style="max-width:100%;height:auto;">${grid}${xlabels}${lines}</svg>`
 }
 
 export interface EvolutionOpts {
@@ -89,16 +92,23 @@ export function renderEvolution(sub: SubscriptionRow, rounds: RoundRow[], o: Evo
           ? `<b style="color:#F5B642;">Cancelamento agendado</b> para ${esc(dateLabel(sub.cancel_at))}. Você segue com acesso até lá.`
           : `<b style="color:${C.teal};">Assinatura ativa.</b>${sub.next_run_at ? ` Próxima medição: ${esc(dateLabel(sub.next_run_at))}.` : ''}`
 
-  const scoreboard = cmp
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Marca')}${th('Anterior', 'center')}${th('Agora', 'center')}${th('Variação', 'center')}${th('Posição', 'center')}</tr>
-      ${cmp.deltas
+  const arrow = (d: number | null) => {
+    if (!cmp?.hasPrevious) return ''
+    const color = d === null ? C.mute : d >= 1 ? C.teal : d <= -1 ? C.red : C.mute
+    const mark = d === null ? '' : d >= 1 ? '&#9650; ' : d <= -1 ? '&#9660; ' : '= '
+    return `<br><span style="color:${color};font-size:11px;font-weight:bold;">${mark}${esc(deltaText(d))}</span>`
+  }
+  const leaderboard = cmp
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Marca')}${th('Presença', 'center')}${th('Share of voice', 'center')}${th('Posição', 'center')}</tr>
+      ${[...cmp.deltas]
+        .sort((x, y) => x.rank - y.rank)
         .map((d) => {
-          const color = d.trend === 'up' ? C.teal : d.trend === 'down' ? C.red : C.mute
           const rank = d.prevRank && d.prevRank !== d.rank ? `${d.rank}º (antes ${d.prevRank}º)` : `${d.rank}º`
-          return `<tr>${td(`<b style="${d.isClient ? `color:${C.red}` : ''}">${esc(d.label)}${d.isClient ? ' (você)' : ''}</b><br><span style="color:${C.mute};font-size:11px;">${esc(d.host)}</span>`)}${td(d.prevSharePct === null ? 'n/d' : `${d.prevSharePct}%`, 'center')}${td(`<b style="font-size:18px;">${d.sharePct}%</b>`, 'center')}${td(`<span style="color:${color};font-weight:bold;">${esc(deltaText(d.shareDelta))}</span>`, 'center')}${td(rank, 'center')}</tr>`
+          const bg = d.isClient ? 'background:#1a0b0b;' : ''
+          return `<tr>${td(`<b style="${d.isClient ? `color:${C.red}` : ''}">${esc(d.label)}${d.isClient ? ' (você)' : ''}</b><br><span style="color:${C.mute};font-size:11px;">${esc(d.host)}</span>`, 'left', bg)}${td(`<b style="font-size:18px;">${d.presencePct}%</b>${arrow(d.presenceDelta)}`, 'center', bg)}${td(`<b style="font-size:18px;">${d.sharePct}%</b>${arrow(d.shareDelta)}`, 'center', bg)}${td(rank, 'center', bg)}</tr>`
         })
         .join('')}</table>
-      ${small(`Participação de cada marca nas citações das IAs (share of voice). ${prev ? `Comparação entre as duas últimas medições (${esc(dateLabel(prev.generatedAt))} e ${esc(dateLabel(cur!.generatedAt))}).` : 'Esta é a primeira medição: a comparação aparece a partir do próximo mês.'}`)}`
+      ${small(`<b>Presença</b> = % das respostas das IAs que citam a marca. <b>Share of voice</b> = fatia da marca nas citações entre as marcas comparadas. ${prev ? `Variação entre as duas últimas medições (${esc(dateLabel(prev.generatedAt))} e ${esc(dateLabel(cur!.generatedAt))}).` : 'Esta é a primeira medição: a comparação aparece a partir do próximo mês.'}`)}`
     : `<p style="color:${C.txt};font-size:14px;">A primeira medição ainda está sendo gerada. Ela chega por e-mail em até 30 minutos e esta página se atualiza com o resultado.</p>`
 
   const alert = cmp && cur ? alertBlock(sub.company, cmp.overtakes, prev ? dateLabel(prev.generatedAt) : null) : ''
@@ -124,9 +134,10 @@ export function renderEvolution(sub: SubscriptionRow, rounds: RoundRow[], o: Evo
   <tr><td style="padding:28px;">
     <p style="color:${C.txt};font-size:14px;line-height:1.6;margin:0 0 14px;">${statusLine}</p>
     ${alert}
-    ${h2('Placar atual')}
-    ${scoreboard}
-    ${points.length > 1 ? `${h2('Evolução rodada a rodada')}${small('Share of voice de cada marca em cada medição. Respostas de IA variam de uma consulta para outra: pequenas oscilações são normais, o que importa é a tendência.')}${lineChart(brands, points)}` : ''}
+    ${h2('Placar da última medição')}
+    ${leaderboard}
+    ${points.length ? `${h2('Tendência da presença')}${points.length > 1 ? small('Presença de cada marca (% das respostas que a citam) em cada medição. Respostas de IA variam de uma consulta para outra: pequenas oscilações são normais, o que importa é a tendência.') : small('A tendência aparece a partir da 2ª medição. Por enquanto o gráfico mostra o ponto de partida de cada marca.')}${lineChart(brands, points, 'presence')}` : ''}
+    ${points.length > 1 ? `${h2('Evolução do share of voice')}${small('Fatia de cada marca nas citações das IAs em cada medição.')}${lineChart(brands, points, 'share')}` : ''}
     ${h2('Relatórios de cada mês')}
     ${rounds.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Medição')}${th('Resultado')}${th('', 'right')}</tr>${list}</table>` : `<p style="color:${C.mute};font-size:13px;">Nenhuma medição ainda.</p>`}
     <div style="margin:28px 0 0;">${btn(o.portalHref, 'Gerenciar ou cancelar a assinatura', C.dark)}</div>

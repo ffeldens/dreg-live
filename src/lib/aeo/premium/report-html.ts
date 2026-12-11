@@ -49,6 +49,32 @@ function perEngineTable(data: ReportData): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Presença por motor')}${head}</tr>${rows}</table>`
 }
 
+/** Subsecao "ordem de citacao". Omitida em relatorios antigos (sem `position`). */
+export function positionSection(data: ReportData): string {
+  const pos = data.position
+  if (!pos?.length) return ''
+  const n = data.brands.length
+  const ord = (i: number) => `${i + 1}ª`
+  const me = pos.find((r) => r.key === 'client')
+  const headline = me
+    ? `Quando a ${data.company} aparece no texto de uma resposta, ela é a 1ª marca citada em ${me.dist[0]}% das vezes (${me.appearances} ${me.appearances === 1 ? 'resposta' : 'respostas'}), com posição média de ${String(me.avgRank).replace('.', ',')}ª entre as ${n} marcas.`
+    : `A ${data.company} não foi citada no texto de nenhuma resposta, então não há posição a medir para ela. A tabela mostra a ordem de citação dos concorrentes.`
+  const head = Array.from({ length: n }, (_, i) => th(`Como ${ord(i)}`, 'center')).join('')
+  const rows = pos
+    .map((r) => {
+      const mine = r.key === 'client'
+      const cells = r.dist.map((d, i) => td(d ? `<b style="${i === 0 ? `color:${C.teal}` : ''}">${d}%</b>` : `<span style="color:${C.mute}">0%</span>`, 'center')).join('')
+      return `<tr>${td(`<b style="${mine ? `color:${C.red}` : ''}">${esc(r.label)}${mine ? ' (você)' : ''}</b>`)}${td(String(r.appearances), 'center')}${td(`<b>${String(r.avgRank).replace('.', ',')}ª</b>`, 'center')}${cells}</tr>`
+    })
+    .join('')
+  return `<div class="nb">
+    <h3 style="color:#FFFFFF;font-size:14px;margin:22px 0 6px;">Em que ordem cada marca é citada</h3>
+    ${p(headline)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Marca')}${th('Respostas', 'center')}${th('Posição média', 'center')}${head}</tr>${rows}</table>
+    ${small('Posição no texto não é ranking de preferência do modelo: é a ordem em que os nomes aparecem na resposta, medida entre as marcas comparadas, só nas respostas em que a marca é citada pelo nome ou pelo domínio no texto. Em listas, a ordem costuma refletir como o modelo organiza a resposta, não uma recomendação.')}
+  </div>`
+}
+
 function engineLine(data: ReportData): string {
   return data.engines
     .map((e) => `<b>${esc(e.label)}</b> (${esc(e.model)}, ${e.search ? 'com busca web ativa' : 'respondeu de memória, sem busca web'})`)
@@ -236,6 +262,7 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     ${scoreboard(data)}
     <div style="height:14px;"></div>
     ${perEngineTable(data)}
+    ${positionSection(data)}
     ${data.failedAnswers ? small(`${data.failedAnswers} de ${data.totalAnswers} consultas falharam e ficaram fora do cálculo.`) : ''}
 
     ${h2('Onde o concorrente aparece e você não')}
