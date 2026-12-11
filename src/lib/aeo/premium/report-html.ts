@@ -1,6 +1,6 @@
 import { FULL_DIAGNOSIS_URL } from '../../diagnosis-copy'
 import { SALES_CLUB } from './contact'
-import type { ActionItem, ReportData, SovRow } from './types'
+import type { ActionItem, BrandSentiment, ReportData, SovRow } from './types'
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -108,6 +108,30 @@ function techTable(data: ReportData): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Site')}${th('AEO', 'center')}${th('GEO', 'center')}</tr>${rows}</table>`
 }
 
+const SENT_COLOR = { positive: C.teal, negative: C.red, neutral: C.mute } as const
+
+const chip = (label: string, n: number, color: string) =>
+  `<span style="display:inline-block;border:1px solid ${color};color:${C.txt};border-radius:12px;padding:2px 9px;margin:0 6px 6px 0;font-size:12px;">${esc(label)} <span style="color:${color};font-size:11px;">${n}</span></span>`
+
+/** Resumo de sentimento e temas de uma marca. Sem o campo no relatorio (job antigo/etapa falhou) nao renderiza nada. */
+export function sentimentBlock(s: BrandSentiment | undefined): string {
+  if (!s) return ''
+  if (!s.sufficient) {
+    return `<div style="margin:8px 0 0;font-size:12px;color:${C.mute};">Menções insuficientes para classificar${s.found ? ` (${s.found} ${s.found === 1 ? 'trecho' : 'trechos'} nas respostas, o mínimo é 3)` : ' (a marca não foi citada pelo nome nas respostas)'}.</div>`
+  }
+  const pos = s.positivePct ?? 0, neu = s.neutralPct ?? 0, neg = s.negativePct ?? 0
+  const seg = (pct: number, color: string) => (pct ? `<div style="background:${color};width:${pct}%;height:8px;float:left;"></div>` : '')
+  const group = (kind: 'positive' | 'negative' | 'neutral', title: string) => {
+    const ts = s.themes.filter((t) => t.sentiment === kind)
+    return ts.length ? `<div style="margin:6px 0 0;"><span style="font-size:11px;color:${SENT_COLOR[kind]};text-transform:uppercase;">${title}</span><div style="margin-top:3px;">${ts.map((t) => chip(t.label, t.mentions, SENT_COLOR[kind])).join('')}</div></div>` : ''
+  }
+  return `<div style="margin:8px 0 2px;">
+    <div style="font-size:13px;color:${C.txt};">${s.analyzed} menções analisadas: <b style="color:${C.teal};">${pos}% positivas</b>, <b>${neu}% neutras</b>, <b style="color:${neg ? C.red : C.txt};">${neg}% negativas</b></div>
+    <div style="background:${C.line};border-radius:4px;overflow:hidden;height:8px;margin:5px 0 4px;">${seg(pos, C.teal)}${seg(neu, C.mute)}${seg(neg, C.red)}<div style="clear:both;"></div></div>
+    ${group('positive', 'Temas positivos')}${group('negative', 'Temas negativos')}${group('neutral', 'Temas neutros')}
+  </div>`
+}
+
 function brandViewSection(data: ReportData): string {
   const bv = data.brandView
   if (!bv?.length) return ''
@@ -125,11 +149,12 @@ function brandViewSection(data: ReportData): string {
         })
         .join('')
       return `<div class="nb" style="border:1px solid ${C.line};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
-        <div style="font-size:14px;font-weight:bold;color:${mine ? C.red : '#FFFFFF'};">${esc(b.label)}${mine ? ' (você)' : ''} <span style="color:${C.mute};font-size:11px;font-weight:normal;">${esc(b.host)}</span></div>${lines}</div>`
+        <div style="font-size:14px;font-weight:bold;color:${mine ? C.red : '#FFFFFF'};">${esc(b.label)}${mine ? ' (você)' : ''} <span style="color:${C.mute};font-size:11px;font-weight:normal;">${esc(b.host)}</span></div>${sentimentBlock(data.sentiment?.find((x) => x.key === b.key))}${lines}</div>`
     })
     .join('')
   return `${h2('O que as IAs dizem sobre as marcas')}
     ${small('Perguntas diretas feitas a cada motor, citando a marca (por exemplo: "A marca faz um bom trabalho de ...?"). Por citarem a marca na pergunta, não entram no share of voice. Quando a IA não conhece a empresa ou responde de forma genérica, isso é um achado: a marca ainda não existe como referência para aquele motor.')}
+    ${data.sentiment?.length ? small('<b>Sentimento e temas:</b> classificados por IA sobre os trechos das respostas coletadas nesta rodada, a partir só do que o texto diz (os temas listados têm ao menos 2 trechos de apoio; o número ao lado é a quantidade de trechos). A amostra é pequena e variável: leia como retrato do momento, não como pesquisa de reputação.') : ''}
     ${cards}`
 }
 

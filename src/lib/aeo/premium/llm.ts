@@ -306,7 +306,7 @@ export async function askEngine(
  * (AEO_INTERNAL_MODEL para trocar, ex. claude-sonnet-5-5). Sem key da
  * Anthropic, cai para OpenAI ou Gemini.
  */
-export async function internalLlm(task: 'extract' | 'questions' | 'plan' | 'brands', o: CallOpts): Promise<LlmOut> {
+export async function internalLlm(task: 'extract' | 'questions' | 'plan' | 'brands' | 'sentiment', o: CallOpts): Promise<LlmOut> {
   if (mock()) return mockInternal(task)
   const candidates: Array<() => Promise<LlmOut>> = []
   if (envKey('ANTHROPIC_API_KEY')) {
@@ -381,8 +381,9 @@ function mockAnswer(meta: EngineMeta, question: string, ctx: AskCtx): LlmOut {
   return { text, citations, inTok: 180, outTok: 120, extraUsd: meta.id === 'perplexity' ? PERPLEXITY_REQUEST_USD : 0, model: meta.model }
 }
 
-function mockInternal(task: 'extract' | 'questions' | 'plan' | 'brands'): LlmOut {
+function mockInternal(task: 'extract' | 'questions' | 'plan' | 'brands' | 'sentiment'): LlmOut {
   const base = { citations: [], inTok: 900, outTok: 500, extraUsd: 0, model: 'mock' }
+  if (task === 'sentiment') return { ...base, text: '{"brands":[]}' }
   if (task === 'brands') return { ...base, text: '{"summaries":[{"brand":"client","engine":"chatgpt","summary":"Resumo de teste: a IA descreve a marca de forma positiva."}]}' }
   if (task === 'extract') {
     return {

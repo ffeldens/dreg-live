@@ -2,7 +2,7 @@ import { excerptAround } from './brands'
 import { topOpportunities, trainingPolicy, type SiteReport } from '../scoring'
 import type {
   ActionItem, AnswerRecord, BrandInfo, BrandView, BrandKey, BuyerQuestion, EngineMeta, EngineSov, Highlight,
-  MatrixRow, PositionRow, Profile, ReportData, SovRow, TechRow,
+  BrandSentiment, MatrixRow, PositionRow, Profile, ReportData, SovRow, TechRow,
 } from './types'
 
 export interface BuildInput {
@@ -15,6 +15,8 @@ export interface BuildInput {
   contentPlan: ActionItem[]
   /** resumo por `${marca}:${motor}` (LLM); sem ele a secao usa so os trechos */
   brandSummaries?: Record<string, string>
+  /** sentimento e temas por marca (etapa opcional) */
+  sentiment?: BrandSentiment[]
   generatedAt?: string
 }
 
@@ -254,5 +256,6 @@ export function buildReport(input: BuildInput): ReportData {
     brands: brands.map((b) => ({ key: b.key, label: b.label, host: b.host })),
     brandView,
     ...(position ? { position } : {}),
+    ...(input.sentiment?.length ? { sentiment: input.sentiment } : {}),
   }
 }

@@ -8,11 +8,12 @@ import { costCapUsd, usdBrl } from './config'
 import { isMonitorJob, sendMonitorReportEmail } from '../monitor/email'
 import { sendCustomerFailureEmail, sendInternalAlert, sendPremiumReportEmail } from './email'
 import { abortedCostEstimate, askEngine, enabledEngines, isTimeoutError, hasAnyLlm, internalLlm, parseJson, tokenCostUsd, type LlmOut } from './llm'
+import { aggregateSentiment, buildSentimentBlocks, collectPassages, sentimentPrompt, SENTIMENT_SYSTEM } from './sentiment'
 import { buildReport, answerKey, brandExcerpt, pickBrandAnswer } from './report'
 import { fetchBrief } from './site-text'
 import { getStore } from './store'
 import type {
-  AnswerRecord, BrandInfo, BrandKey, BuyerQuestion, JobRow, Profile, QuestionStage, StageId,
+  AnswerRecord, BrandInfo, BrandSentiment, BrandKey, BuyerQuestion, JobRow, Profile, QuestionStage, StageId,
 } from './types'
 
 // Orcamento de tempo de uma invocacao (maxDuration das rotas = 60s).
@@ -242,9 +243,9 @@ async function stageReport(job: JobRow, hard: AbortSignal) {
       console.error('[aeo-premium] plano de conteudo via LLM falhou, usando fallback:', err)
     }
   }
-  const brandSummaries = await summarizeBrands(job, hard)
+  const [brandSummaries, sentiment] = await Promise.all([summarizeBrands(job, hard), analyzeSentiment(job, hard)])
   checkCap(job)
-  job.report = buildReport({ company: job.company, profile: profile!, questions, engines, answers, technical, contentPlan, brandSummaries })
+  job.report = buildReport({ company: job.company, profile: profile!, questions, engines, answers, technical, contentPlan, brandSummaries, sentiment })
   job.stage = 'deliver'
 }
 
@@ -292,6 +293,35 @@ async function summarizeBrands(job: JobRow, hard: AbortSignal): Promise<Record<s
     if (err instanceof CostCapError) throw err
     console.error('[aeo-premium] sintese das marcas falhou, usando so trechos:', err)
     return {}
+  }
+}
+
+/**
+ * Sentimento e temas por marca: UMA chamada para todas as marcas, entrada = trechos que citam a marca (nao as respostas
+ * inteiras). Falha, JSON malformado ou ausencia de LLM = campo ausente e o relatorio sai sem a secao (so warning no log).
+ */
+async function analyzeSentiment(job: JobRow, hard: AbortSignal): Promise<BrandSentiment[] | undefined> {
+  if (job.state.sentiment) return job.state.sentiment // retry da etapa nao paga duas vezes
+  const { profile, answers } = job.state
+  try {
+    const passages = collectPassages(profile!.brands, answers)
+    const blocks = buildSentimentBlocks(profile!.brands, passages)
+    if (!blocks.length) return aggregateSentiment('{"brands":[]}', profile!.brands, passages) // todas com menos de 3 mencoes: sem custo
+    const out = await internalLlm('sentiment', {
+      system: SENTIMENT_SYSTEM,
+      user: sentimentPrompt(profile!.category, blocks),
+      maxTokens: 2500,
+      signal: sig(hard, 25_000),
+    })
+    track(job, 'sentiment', out)
+    const result = aggregateSentiment(out.text, profile!.brands, passages)
+    if (!result) console.warn('[aeo-premium] sentimento: resposta do LLM invalida ou sem classificacao, relatorio sai sem a secao.')
+    else job.state.sentiment = result
+    return result
+  } catch (err) {
+    if (err instanceof CostCapError) throw err
+    console.warn('[aeo-premium] sentimento falhou, relatorio sai sem a secao:', err)
+    return undefined
   }
 }
 

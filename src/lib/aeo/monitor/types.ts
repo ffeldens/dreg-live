@@ -33,7 +33,7 @@ export interface SubscriptionRow {
 export type NewSubscription = Omit<SubscriptionRow, 'id' | 'created_at' | 'updated_at'>
 
 /** Recorte enxuto do relatorio de uma rodada (so o que a pagina de evolucao e o comparador usam). */
-export type RoundReport = Pick<ReportData, 'generatedAt' | 'overall' | 'brands' | 'host' | 'company'>
+export type RoundReport = Pick<ReportData, 'generatedAt' | 'overall' | 'brands' | 'host' | 'company' | 'sentiment'>
 
 export interface RoundRow {
   jobId: string

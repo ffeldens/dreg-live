@@ -146,7 +146,7 @@ class SupabaseStore implements JobStore {
     const { data, error } = await this.db()
       .from('aeo_premium_jobs')
       .select(
-        'id,created_at,finished_at,status,report_token,generatedAt:report->>generatedAt,overall:report->overall,brands:report->brands,host:report->>host,company:report->>company',
+        'id,created_at,finished_at,status,report_token,generatedAt:report->>generatedAt,overall:report->overall,brands:report->brands,host:report->>host,company:report->>company,sentiment:report->sentiment',
       )
       .eq('payment_ref->>subscription_id', subscriptionId)
       .order('created_at', { ascending: true })
@@ -159,7 +159,7 @@ class SupabaseStore implements JobStore {
       finishedAt: (r.finished_at as string | null) ?? null,
       status: r.status as RoundRow['status'],
       report: r.overall
-        ? ({ generatedAt: r.generatedAt, overall: r.overall, brands: r.brands ?? [], host: r.host, company: r.company } as RoundRow['report'])
+        ? ({ generatedAt: r.generatedAt, overall: r.overall, brands: r.brands ?? [], host: r.host, company: r.company, ...(r.sentiment ? { sentiment: r.sentiment } : {}) } as RoundRow['report'])
         : null,
     }))
   }
@@ -249,7 +249,7 @@ class MemoryStore implements JobStore {
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((r) => ({
         jobId: r.id, reportToken: r.report_token, createdAt: r.created_at, finishedAt: r.finished_at, status: r.status,
-        report: r.report ? structuredClone({ generatedAt: r.report.generatedAt, overall: r.report.overall, brands: r.report.brands, host: r.report.host, company: r.report.company }) : null,
+        report: r.report ? structuredClone({ generatedAt: r.report.generatedAt, overall: r.report.overall, brands: r.report.brands, host: r.report.host, company: r.report.company, ...(r.report.sentiment ? { sentiment: r.report.sentiment } : {}) }) : null,
       }))
   }
   async list(limit: number) {
