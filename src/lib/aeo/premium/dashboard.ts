@@ -29,7 +29,7 @@ export interface StatRow {
   finished_at: string | null
   report_token: string
   /** gravado na ativacao: provider 'stripe' (webhook, com amount_total), 'admin' (mark_paid) ou 'promo' (codigo de preco 0). */
-  payment_ref: { provider?: string; amount_total?: number | null; subscription_id?: string } | null
+  payment_ref: { provider?: string; amount_total?: number | null; subscription_id?: string; livemode?: boolean } | null
   pricing: { code: string | null; cents: number; fullCents: number } | null
 }
 
@@ -59,12 +59,13 @@ export function providerOf(bucket: string): 'openai' | 'anthropic' | 'perplexity
   }
 }
 
-export type PaymentOrigin = 'stripe' | 'courtesy' | 'unregistered' | 'monitor'
+export type PaymentOrigin = 'stripe' | 'stripe_test' | 'courtesy' | 'unregistered' | 'monitor'
 /** Dinheiro real so se o webhook do Stripe ativou o job. admin/promo/preco 0 = cortesia; sem provider conhecido = nao registrada. */
 export function paymentOrigin(j: Pick<StatRow, 'payment_ref' | 'pricing'>): PaymentOrigin {
   const p = j.payment_ref?.provider
   if (p === 'monitor') return 'monitor' // rodada de assinatura: custo conta, receita esta no bloco do Monitor
-  if (p === 'stripe') return 'stripe'
+  // livemode gravado pelo webhook: false = pagamento de modo teste (cartao 4242), nao e receita. Ausente (jobs antigos) = receita.
+  if (p === 'stripe') return j.payment_ref?.livemode === false ? 'stripe_test' : 'stripe'
   if (p === 'admin' || p === 'promo') return 'courtesy'
   if (j.pricing && n(j.pricing.cents) === 0) return 'courtesy'
   return 'unregistered'
@@ -82,6 +83,7 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
   const origins = {
     stripe: { jobs: 0, cents: 0 },
     courtesy: { jobs: 0, tableCents: 0, costUsd: 0, costBrl: 0 },
+    stripeTest: { jobs: 0, cents: 0, costUsd: 0, costBrl: 0 },
     unregistered: { jobs: 0, tableCents: 0 },
     monitor: { jobs: 0, costUsd: 0, costBrl: 0 },
   }
@@ -142,6 +144,11 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
         b.cents += cents
         origins.stripe.jobs++
         origins.stripe.cents += cents
+      } else if (origin === 'stripe_test') {
+        origins.stripeTest.jobs++
+        origins.stripeTest.cents += n(j.payment_ref?.amount_total ?? j.pricing?.cents)
+        origins.stripeTest.costUsd += usd
+        origins.stripeTest.costBrl += brl
       } else if (origin === 'courtesy') {
         origins.courtesy.jobs++
         origins.courtesy.tableCents += tableCents
@@ -197,6 +204,11 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
         courtesy: {
           jobs: origins.courtesy.jobs, tableCents: origins.courtesy.tableCents,
           costUsd: r4(origins.courtesy.costUsd), costBrl: r2(origins.courtesy.costBrl),
+        },
+        // Pagamentos do Stripe em modo teste (payment_ref.livemode === false): fora da receita, como as cortesias.
+        stripeTest: {
+          jobs: origins.stripeTest.jobs, cents: origins.stripeTest.cents,
+          costUsd: r4(origins.stripeTest.costUsd), costBrl: r2(origins.stripeTest.costBrl),
         },
         // Pagos sem payment_ref conhecido (jobs antigos): nao classificados, fora da receita.
         unregistered: origins.unregistered,
