@@ -182,15 +182,22 @@ export function buildReport(input: BuildInput): ReportData {
   } else {
     const ranked = [...overall].sort((a, b) => b.mentioned - a.mentioned)
     const pos = ranked.findIndex((r) => r.key === 'client') + 1
-    summary.push(
-      `Em ${valid.length} respostas reais de IA (${questions.length} perguntas de comprador em ${engines.map((e) => e.label).join(', ')}), a ${company} foi citada em ${me.presencePct}% delas e ocupa a ${pos}ª posição entre as ${brands.length} marcas comparadas.`,
-    )
     const leader = ranked[0]!
-    summary.push(
-      leader.key === 'client'
-        ? `A ${company} lidera a presença nas respostas, com ${me.sharePct}% do share of voice.`
-        : `${leader.label} é a marca mais citada (${leader.presencePct}% das respostas, ${leader.sharePct}% do share of voice). A ${company} tem ${me.sharePct}%.`,
-    )
+    const intro = `Em ${valid.length} respostas reais de IA (${questions.length} perguntas de comprador em ${engines.map((e) => e.label).join(', ')}), `
+    if (leader.mentioned === 0) {
+      // empate em zero nao e lideranca: ninguem foi citado
+      summary.push(`${intro}nenhuma das ${brands.length} marcas comparadas foi citada, incluindo a ${company}.`)
+    } else if (me.mentioned === 0) {
+      summary.push(`${intro}a ${company} não foi citada em nenhuma delas, enquanto ${leader.label} aparece em ${leader.presencePct}%.`)
+      summary.push(`${leader.label} é a marca mais citada (${leader.presencePct}% das respostas, ${leader.sharePct}% do share of voice). A ${company} tem ${me.sharePct}%.`)
+    } else {
+      summary.push(`${intro}a ${company} foi citada em ${me.presencePct}% delas e ocupa a ${pos}ª posição entre as ${brands.length} marcas comparadas.`)
+      summary.push(
+        leader.key === 'client'
+          ? `A ${company} lidera a presença nas respostas, com ${me.sharePct}% do share of voice.`
+          : `${leader.label} é a marca mais citada (${leader.presencePct}% das respostas, ${leader.sharePct}% do share of voice). A ${company} tem ${me.sharePct}%.`,
+      )
+    }
     const engRows = perEngine
       .filter((e) => e.valid > 0)
       .map((e) => ({ label: e.engine.label, pct: e.rows.find((r) => r.key === 'client')!.presencePct }))

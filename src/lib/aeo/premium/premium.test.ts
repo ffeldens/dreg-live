@@ -252,6 +252,23 @@ describe('resumo e sintese de marca', () => {
     expect(text).toMatch(/Autovagas não apareceu em nenhum dos motores testados/)
   })
 
+  it('resumo do decisor: nunca "lidera"/posicao com presenca 0', async () => {
+    const { buildReport } = await import('./report')
+    const mk = (client: boolean, c1: boolean) => ({ client: { mentioned: client, cited: false }, c1: { mentioned: c1, cited: false } })
+    const r3 = (m: ReturnType<typeof mk>) => ({ q: 3, engine: 'openai', text: 'x', mentions: m, citations: [], error: undefined }) as unknown as import('./types').AnswerRecord
+    const run = (m: ReturnType<typeof mk>) =>
+      buildReport({ company: 'Autovagas', profile, questions, engines, answers: { 'openai:3': r3(m) }, technical: {}, contentPlan: [] }).summary.join('\n')
+    const zero = run(mk(false, false))
+    expect(zero).not.toMatch(/lidera|ocupa a|posição/)
+    expect(zero).toMatch(/nenhuma das 2 marcas comparadas foi citada/)
+    const behind = run(mk(false, true))
+    expect(behind).not.toMatch(/lidera a presença|ocupa a|1ª posição/)
+    expect(behind).toMatch(/Autovagas não foi citada em nenhuma delas, enquanto Estapar aparece em 100%/)
+    const ahead = run(mk(true, false))
+    expect(ahead).toMatch(/ocupa a 1ª posição/)
+    expect(ahead).toMatch(/Autovagas lidera a presença/)
+  })
+
   it('a sintese e gerada a partir do MESMO trecho que o relatorio exibe', async () => {
     const { buildBrandBlocks } = await import('./pipeline')
     const { buildReport, brandExcerpt } = await import('./report')
