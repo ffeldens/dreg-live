@@ -239,30 +239,66 @@ export function parseHome(html: string): HomeInfo {
 
 // -------------------------------------------------------------- analysis
 
+/**
+ * 404/410 (e demais 4xx) = o servidor respondeu que NAO existe: false.
+ * Falha de rede/timeout, 429 e 5xx = a checagem em si falhou: null (n/d).
+ */
 function existsAsText(r: FetchResult, minLen: number): Tri {
   if (!r.ok) return null
-  if (r.status === 404 || r.status === 410) return false
+  if (r.status === 429 || r.status >= 500) return null
   if (r.status < 200 || r.status >= 300) return false
   if (/text\/html/i.test(r.contentType) || looksLikeHtml(r.body)) return false
   return r.body.trim().length >= minLen
 }
+
+const FILE_TIMEOUT_MS = 6000
+
+/** Busca um arquivo auxiliar (robots, llms, sitemap) e tenta de novo UMA vez se a rede falhar:
+ * sob carga (varias requisicoes em paralelo, hop extra raiz->www) um timeout isolado
+ * virava "n/d" e derrubava a nota de um site saudavel. Resposta HTTP (inclusive 404) nao repete. */
+async function fetchFile(url: string, maxBytes: number): Promise<FetchResult> {
+  const r = await safeFetch(url, { timeoutMs: FILE_TIMEOUT_MS, maxBytes })
+  if (r.ok) return r
+  return safeFetch(url, { timeoutMs: FILE_TIMEOUT_MS, maxBytes })
+}
+
+const isSitemapXml = (r: FetchResult) =>
+  r.ok && r.status >= 200 && r.status < 300 && /<(urlset|sitemapindex)\b/i.test(r.body)
 
 export async function analyzeSite(origin: URL): Promise<SiteAnalysis> {
   const host = origin.hostname
   const base = `https://${host}`
   const altHost = host.startsWith('www.') ? host.slice(4) : `www.${host}`
 
-  const [home, robots, llms, llmsFull, sitemap, httpProbe, altProbe] = await Promise.all([
+  // Fase 1: home e sondas de redirecionamento (definem a origem canonica).
+  const [home, httpProbe, altProbe] = await Promise.all([
     safeFetch(`${base}/`, { timeoutMs: 5000 }),
-    safeFetch(`${base}/robots.txt`, { timeoutMs: 4000, maxBytes: 300_000 }),
-    safeFetch(`${base}/llms.txt`, { timeoutMs: 4000, maxBytes: 200_000 }),
-    safeFetch(`${base}/llms-full.txt`, { timeoutMs: 4000, maxBytes: 50_000 }),
-    safeFetch(`${base}/sitemap.xml`, { timeoutMs: 4000, maxBytes: 200_000 }),
     safeFetch(`http://${host}/`, { timeoutMs: 4000, maxBytes: 1000, maxRedirects: 0 }),
     safeFetch(`https://${altHost}/`, { timeoutMs: 4000, maxBytes: 1000, maxRedirects: 0 }),
   ])
 
   const reachable = home.ok && home.status >= 200 && home.status < 400
+
+  // Arquivos auxiliares vivem na origem em que a home de fato responde (apos o redirect raiz<->www):
+  // alguns servidores so publicam sitemap/robots/llms no host canonico.
+  let canon = base
+  let canonHost = host
+  if (home.ok) {
+    try {
+      const u = new URL(home.finalUrl)
+      canon = u.origin
+      canonHost = u.hostname
+    } catch { /* mantem base */ }
+  }
+
+  // Fase 2: arquivos.
+  const [robots, llms, llmsFull, sitemap, sitemapIndex] = await Promise.all([
+    fetchFile(`${canon}/robots.txt`, 300_000),
+    fetchFile(`${canon}/llms.txt`, 200_000),
+    fetchFile(`${canon}/llms-full.txt`, 50_000),
+    fetchFile(`${canon}/sitemap.xml`, 200_000),
+    fetchFile(`${canon}/sitemap_index.xml`, 200_000),
+  ])
 
   // robots.txt
   let robotsFound: Tri = null
@@ -278,13 +314,22 @@ export async function analyzeSite(origin: URL): Promise<SiteAnalysis> {
     ) as Record<CrawlerName, CrawlerStatus>
   }
 
-  // sitemap: /sitemap.xml ou diretiva Sitemap no robots
-  let sitemapOk: Tri
-  if (sitemap.ok) {
-    sitemapOk =
-      sitemap.status >= 200 && sitemap.status < 300 && /<(urlset|sitemapindex)\b/i.test(sitemap.body)
-  } else sitemapOk = null
-  if (sitemapOk !== true && robots.ok && /^\s*sitemap\s*:/im.test(robots.body)) sitemapOk = true
+  // sitemap: /sitemap.xml (com redirects), /sitemap_index.xml ou diretiva Sitemap do robots (verificada)
+  const sitemapTries: FetchResult[] = [sitemap, sitemapIndex]
+  let sitemapOk: Tri = sitemapTries.some(isSitemapXml) ? true : null
+  const declared = robots.ok && robots.status >= 200 && robots.status < 300 && !looksLikeHtml(robots.body)
+    ? [...robots.body.matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((m) => m[1]!).filter((u) => /^https?:\/\//i.test(u)).slice(0, 3)
+    : []
+  if (sitemapOk === null) {
+    const extra = await Promise.all(declared.map((u) => fetchFile(u, 200_000)))
+    sitemapTries.push(...extra)
+    if (extra.some(isSitemapXml)) sitemapOk = true
+  }
+  if (sitemapOk === null) {
+    // Nenhuma tentativa valida: "nao" so se algum servidor respondeu; se tudo falhou na rede, n/d.
+    if (sitemapTries.some((r) => r.ok)) sitemapOk = false
+    else if (declared.length) sitemapOk = true // declarado no robots e inacessivel agora: nao penaliza
+  }
 
   // https / http->https
   let https: Tri = null
@@ -299,18 +344,22 @@ export async function analyzeSite(origin: URL): Promise<SiteAnalysis> {
     if (!toHttps && httpProbe.status >= 200 && httpProbe.status < 300) https = false
   }
 
-  // www/apex: o host alternativo deve redirecionar para o canonico (ou nao existir)
+  // www/apex: coerente quando UM dos dois hosts redireciona para o outro, em QUALQUER sentido
+  // (raiz->www ou www->raiz). Incoerente so se os dois servem conteudo direto.
   let wwwCoherent: Tri = null
   if (altProbe.ok) {
     if (altProbe.status >= 300 && altProbe.status < 400 && altProbe.location) {
+      // alternativo redireciona: precisa cair no host onde a home respondeu
       try {
-        wwwCoherent = new URL(altProbe.location).hostname === new URL(home.ok ? home.finalUrl : base).hostname
+        wwwCoherent = new URL(altProbe.location).hostname === canonHost
       } catch {
         wwwCoherent = null
       }
-    } else {
-      // Serve conteudo direto nos dois hosts sem redirecionar: duplicidade.
-      wwwCoherent = altProbe.status >= 400 ? true : false
+    } else if (altProbe.status >= 400) {
+      wwwCoherent = true // alternativo nao serve nada: sem conflito
+    } else if (home.ok) {
+      // alternativo serve direto: so ha coerencia se a home foi redirecionada PARA ele (raiz->www)
+      wwwCoherent = canonHost.toLowerCase() === altHost.toLowerCase()
     }
   } else if (home.ok) {
     wwwCoherent = true // alternativo nao responde: sem conflito
