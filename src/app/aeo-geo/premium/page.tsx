@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { PremiumForm } from '@/components/aeo/PremiumForm'
 import { formatBRL, premiumEnabled, premiumPriceCents } from '@/lib/aeo/premium/config'
 
@@ -30,6 +31,7 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
   }
   return (
     <div className="container-form flex min-h-[100dvh] flex-col py-8">
+      <UtmCapture />
       <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-brand-vivid">Sales Club · Premium</p>
       <h1 className="mb-2 text-xl font-bold text-paper">Quem as IAs recomendam no seu lugar?</h1>
       <p className="mb-4 text-sm text-mute">
