@@ -15,6 +15,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 const usd = (v: number, d = 2) => `US$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d })}`
 const dt = (s: string) => new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const STATUS: Record<string, string> = { done: 'Concluído', failed: 'Falhou', processing: 'Processando', paid: 'Pago, na fila', pending_payment: 'Aguardando pagamento' }
+const ORIGIN: Record<string, string> = { stripe: 'Stripe', courtesy: 'Cortesia', unregistered: 'Origem não registrada', mixed: 'Misto' }
 const PROVIDERS: { id: string; label: string; href: string }[] = [
   { id: 'openai', label: 'OpenAI (ChatGPT)', href: 'https://platform.openai.com/usage' },
   { id: 'anthropic', label: 'Anthropic (Claude)', href: 'https://platform.claude.com' },
@@ -168,10 +169,10 @@ export function AeoAdminDashboard() {
       </header>
       {error && <p className="text-sm text-brand-vivid" role="alert">{error}</p>}
 
-      <Card title="Pedidos e receita" note="Receita bruta = soma do preço cobrado dos jobs pagos. Margem = receita menos o custo de API de todos os jobs (inclui falhos); não desconta taxas do Stripe nem impostos.">
+      <Card title="Pedidos e receita" note="Receita Stripe = só jobs ativados pelo webhook do Stripe. Cortesias (código de preço 0, liberação manual pelo admin) não são receita. Margem = receita Stripe menos o custo de API de todos os jobs (inclui cortesias e falhos); não desconta taxas do Stripe nem impostos.">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Stat label="Relatórios gerados" value={String(t.reportsGenerated)} sub={`${t.jobs} pedidos no total`} />
-          <Stat label="Receita bruta" value={brl(t.revenue.grossCents / 100)} />
+          <Stat label="Receita Stripe" value={brl(t.revenue.stripeCents / 100)} sub={`${t.revenue.stripeJobs} pago(s) via Stripe`} />
           <Stat label="Custo de API" value={brl(t.cost.brl)} sub={usd(t.cost.usd)} />
           <Stat label="Margem estimada" value={brl(t.estimatedMarginBrl)} />
         </div>
@@ -180,12 +181,23 @@ export function AeoAdminDashboard() {
             <span key={k}>{STATUS[k]}: <b className="text-paper">{st[k] ?? 0}</b></span>
           ))}
         </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-ink-line p-3 text-sm">
+            <b className="text-paper">Cortesias e testes internos</b>
+            <p className="text-xs text-mute">{t.revenue.courtesy.jobs} job(s). Valor de tabela: {brl(t.revenue.courtesy.tableCents / 100)} (não é receita)</p>
+            <p className="text-xs text-mute">Custo das cortesias: {brl(t.revenue.courtesy.costBrl)} ({usd(t.revenue.courtesy.costUsd)})</p>
+          </div>
+          <div className="rounded-lg border border-ink-line p-3 text-sm">
+            <b className="text-paper">Origem não registrada</b>
+            <p className="text-xs text-mute">{t.revenue.unregistered.jobs} job(s) pago(s) sem registro do meio de pagamento. Valor de tabela: {brl(t.revenue.unregistered.tableCents / 100)} (fora da receita)</p>
+          </div>
+        </div>
         <table className="mt-4 w-full text-left text-sm">
-          <thead className="text-xs text-mute"><tr><th className="py-1">Canal / código</th><th>Pagos</th><th className="text-right">Receita</th></tr></thead>
+          <thead className="text-xs text-mute"><tr><th className="py-1">Canal / código</th><th>Origem</th><th>Pagos</th><th className="text-right">Receita Stripe</th></tr></thead>
           <tbody>
-            {t.revenue.byCode.length === 0 && <tr><td colSpan={3} className="py-2 text-mute">Nenhum pedido pago ainda.</td></tr>}
+            {t.revenue.byCode.length === 0 && <tr><td colSpan={4} className="py-2 text-mute">Nenhum pedido pago ainda.</td></tr>}
             {t.revenue.byCode.map((c) => (
-              <tr key={c.code} className="border-t border-ink-line"><td className="py-1.5 text-paper">{c.code === 'cheio' ? 'Preço cheio' : c.code}</td><td>{c.jobs}</td><td className="text-right">{brl(c.cents / 100)}</td></tr>
+              <tr key={c.code} className="border-t border-ink-line"><td className="py-1.5 text-paper">{c.code === 'cheio' ? 'Preço cheio' : c.code}</td><td>{ORIGIN[c.origin]}</td><td>{c.jobs}</td><td className="text-right">{brl(c.cents / 100)}</td></tr>
             ))}
           </tbody>
         </table>
