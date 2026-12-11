@@ -50,19 +50,22 @@ export async function GET(req: Request) {
 }
 
 const actionSchema = z.object({
-  action: z.enum(['mark_paid', 'run', 'resend', 'retry', 'revoke_token']),
+  action: z.enum(['mark_paid', 'run', 'resend', 'retry', 'reprocess', 'revoke_token']),
   jobId: z.string().uuid(),
+  // so para reprocess: de onde refazer. 'technical' relê os sites; 'report' so remonta o relatório (sem refazer fetch nem consultar as IAs).
+  stage: z.enum(['technical', 'report']).optional(),
 })
 
 /**
  * mark_paid: marca como pago (webhook falhou) e dispara; run: dispara/continua a fila (?wait=1 roda inline);
- * resend: reenvia o e-mail do relatório; retry: reabre job failed; revoke_token: troca o token do link do relatório.
+ * resend: reenvia o e-mail do relatório; retry: reabre job failed; reprocess: refaz um job done/paid a partir de
+ * stage (technical|report, padrão technical) preservando respostas das IAs e e-mail já enviado; revoke_token: troca o token do link do relatório.
  */
 export async function POST(req: Request) {
   if (!isAdmin(req)) return unauthorized()
   const parsed = actionSchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'use {action, jobId}' }, { status: 400 })
-  const { action, jobId } = parsed.data
+  const { action, jobId, stage } = parsed.data
   const store = getStore()
   const job = await store.get(jobId)
   if (!job) return NextResponse.json({ error: 'job não encontrado' }, { status: 404 })
@@ -87,6 +90,17 @@ export async function POST(req: Request) {
       await store.update(jobId, { report_token })
       await deletePdf(jobId)
       return NextResponse.json({ ok: true, report_token, url: `/aeo-geo/r/${report_token}` })
+    }
+    case 'reprocess': {
+      if (!job.paid_at) return NextResponse.json({ error: 'job não pago' }, { status: 409 })
+      if (job.status !== 'done' && job.status !== 'paid') {
+        return NextResponse.json({ error: `reprocess só vale para job done/paid (atual: ${job.status}); use retry para failed` }, { status: 409 })
+      }
+      const to = stage ?? 'technical'
+      await deletePdf(jobId)
+      // email_sent_at/email_id ficam intactos: o deliver nao reenvia (resend ja existe para isso).
+      await store.update(jobId, { stage: to, status: 'paid', attempts: 0, error: null, locked_until: null, finished_at: null })
+      return NextResponse.json({ ok: true, stage: to, kicked: await kick(jobId) })
     }
     case 'retry': {
       if (!job.paid_at) return NextResponse.json({ error: 'job não pago' }, { status: 409 })
