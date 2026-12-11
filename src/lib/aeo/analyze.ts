@@ -251,15 +251,78 @@ function existsAsText(r: FetchResult, minLen: number): Tri {
   return r.body.trim().length >= minLen
 }
 
-const FILE_TIMEOUT_MS = 6000
+// Calibrado com medicao: no parkindigo.com.br (WordPress/PHP) o 404 de /llms-full.txt, que nao tem cache,
+// levou p50 0,43s, p90 4,0s e max 4,6s em 30 pedidos sequenciais de um IP residencial, e estourou 2x6s numa
+// rodada concorrente. Com 6s o rabo da latencia virava n/d; a ultima tentativa ganha folga maior.
+const FILE_TIMEOUT_MS = 8000
+const FILE_LAST_TIMEOUT_MS = 12000
 
-/** Busca um arquivo auxiliar (robots, llms, sitemap) e tenta de novo UMA vez se a rede falhar:
- * sob carga (varias requisicoes em paralelo, hop extra raiz->www) um timeout isolado
- * virava "n/d" e derrubava a nota de um site saudavel. Resposta HTTP (inclusive 404) nao repete. */
-async function fetchFile(url: string, maxBytes: number): Promise<FetchResult> {
-  const r = await safeFetch(url, { timeoutMs: FILE_TIMEOUT_MS, maxBytes })
-  if (r.ok) return r
-  return safeFetch(url, { timeoutMs: FILE_TIMEOUT_MS, maxBytes })
+/** Ajustes de rede da analise (exportado para os testes zerarem esperas). */
+export const fetchTuning = {
+  /** esperas antes da 2a e da 3a tentativa (rede falhou, 429 ou 5xx) */
+  backoffMs: [300, 900],
+  /** arquivos auxiliares simultaneos por site: rajada de 5 pedidos do mesmo IP pode acionar rate limit/WAF */
+  concurrency: 2,
+  /** intervalo entre o inicio de pedidos consecutivos */
+  staggerMs: 100,
+  /** orcamento total da analise de UM site (o lote do pipeline tem ~54s) */
+  budgetMs: 38_000,
+}
+
+interface Ctx { host: string; deadline: number }
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+const anomalous = (r: FetchResult) => !r.ok || r.status === 429 || r.status >= 500
+
+/** Uma linha JSON por falha/anomalia de fetch (host, fase, arquivo, tentativa, erro, duracao):
+ * e o que permite diagnosticar "n/d" em producao sem reproduzir. */
+function logFetch(ctx: Ctx, phase: string, url: string, attempt: number, r: FetchResult, ms: number) {
+  let target = ''
+  let path = url
+  try { const u = new URL(url); target = u.hostname; path = u.pathname } catch { /* mantem url */ }
+  console.warn(JSON.stringify({
+    evt: 'aeo.fetch', host: ctx.host, target, phase, path, attempt,
+    ok: r.ok, status: r.status, error: r.error ?? null, finalUrl: r.finalUrl, ms,
+  }))
+}
+
+/** Busca um arquivo auxiliar (robots, llms, sitemap) com ate 3 tentativas e backoff quando a checagem
+ * falha (rede, 429, 5xx): sob carga ou rate limit do site, uma falha isolada virava "n/d" e derrubava a
+ * nota de um site saudavel. 404 e demais 4xx sao resposta do servidor e nao repetem. Respeita o
+ * orcamento da analise (ctx.deadline). */
+async function fetchFile(ctx: Ctx, phase: string, url: string, maxBytes: number): Promise<FetchResult> {
+  const attempts = fetchTuning.backoffMs.length + 1
+  let last!: FetchResult
+  for (let i = 0; i < attempts; i++) {
+    if (i > 0) {
+      const wait = fetchTuning.backoffMs[i - 1]!
+      if (ctx.deadline - Date.now() < wait + 1500) break // sem tempo para outra tentativa util
+      await sleep(wait)
+    }
+    const cap = i === attempts - 1 && attempts > 2 ? FILE_LAST_TIMEOUT_MS : FILE_TIMEOUT_MS
+    const timeoutMs = Math.max(1000, Math.min(cap, ctx.deadline - Date.now()))
+    const t0 = Date.now()
+    last = await safeFetch(url, { timeoutMs, maxBytes })
+    if (!anomalous(last)) return last
+    logFetch(ctx, phase, url, i + 1, last, Date.now() - t0)
+  }
+  return last
+}
+
+/** Roda as tarefas com no maximo `limit` simultaneas e `staggerMs` entre inicios; resultados na ordem. */
+async function runLimited<T>(tasks: Array<() => Promise<T>>, limit: number, staggerMs: number): Promise<T[]> {
+  const out = new Array<T>(tasks.length)
+  let next = 0
+  const worker = async (w: number) => {
+    if (w > 0 && staggerMs > 0) await sleep(staggerMs * w)
+    while (next < tasks.length) {
+      const i = next++
+      out[i] = await tasks[i]!()
+      if (next < tasks.length && staggerMs > 0) await sleep(staggerMs)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, (_, w) => worker(w)))
+  return out
 }
 
 const isSitemapXml = (r: FetchResult) =>
@@ -269,6 +332,8 @@ export async function analyzeSite(origin: URL): Promise<SiteAnalysis> {
   const host = origin.hostname
   const base = `https://${host}`
   const altHost = host.startsWith('www.') ? host.slice(4) : `www.${host}`
+  const t0 = Date.now()
+  const ctx: Ctx = { host, deadline: t0 + fetchTuning.budgetMs }
 
   // Fase 1: home e sondas de redirecionamento (definem a origem canonica).
   const [home, httpProbe, altProbe] = await Promise.all([
@@ -278,6 +343,10 @@ export async function analyzeSite(origin: URL): Promise<SiteAnalysis> {
   ])
 
   const reachable = home.ok && home.status >= 200 && home.status < 400
+  const tHome = Date.now() - t0
+  if (!home.ok) logFetch(ctx, 'home', `${base}/`, 1, home, tHome)
+  if (!httpProbe.ok) logFetch(ctx, 'probe-http', `http://${host}/`, 1, httpProbe, tHome)
+  if (!altProbe.ok) logFetch(ctx, 'probe-alt', `https://${altHost}/`, 1, altProbe, tHome)
 
   // Arquivos auxiliares vivem na origem em que a home de fato responde (apos o redirect raiz<->www):
   // alguns servidores so publicam sitemap/robots/llms no host canonico.
@@ -291,14 +360,14 @@ export async function analyzeSite(origin: URL): Promise<SiteAnalysis> {
     } catch { /* mantem base */ }
   }
 
-  // Fase 2: arquivos.
-  const [robots, llms, llmsFull, sitemap, sitemapIndex] = await Promise.all([
-    fetchFile(`${canon}/robots.txt`, 300_000),
-    fetchFile(`${canon}/llms.txt`, 200_000),
-    fetchFile(`${canon}/llms-full.txt`, 50_000),
-    fetchFile(`${canon}/sitemap.xml`, 200_000),
-    fetchFile(`${canon}/sitemap_index.xml`, 200_000),
-  ])
+  // Fase 2: arquivos, com concorrencia limitada (ordem = prioridade: o que mais pesa na nota vem primeiro).
+  const files = ['/robots.txt', '/sitemap.xml', '/llms.txt', '/sitemap_index.xml', '/llms-full.txt']
+  const limits = [300_000, 200_000, 200_000, 200_000, 50_000]
+  const [robots, sitemap, llms, sitemapIndex, llmsFull] = (await runLimited(
+    files.map((f, i) => () => fetchFile(ctx, 'files', `${canon}${f}`, limits[i]!)),
+    fetchTuning.concurrency,
+    fetchTuning.staggerMs,
+  )) as [FetchResult, FetchResult, FetchResult, FetchResult, FetchResult]
 
   // robots.txt
   let robotsFound: Tri = null
@@ -321,7 +390,7 @@ export async function analyzeSite(origin: URL): Promise<SiteAnalysis> {
     ? [...robots.body.matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((m) => m[1]!).filter((u) => /^https?:\/\//i.test(u)).slice(0, 3)
     : []
   if (sitemapOk === null) {
-    const extra = await Promise.all(declared.map((u) => fetchFile(u, 200_000)))
+    const extra = await runLimited(declared.map((u) => () => fetchFile(ctx, 'sitemap-declared', u, 200_000)), fetchTuning.concurrency, fetchTuning.staggerMs)
     sitemapTries.push(...extra)
     if (extra.some(isSitemapXml)) sitemapOk = true
   }
@@ -364,6 +433,12 @@ export async function analyzeSite(origin: URL): Promise<SiteAnalysis> {
   } else if (home.ok) {
     wwwCoherent = true // alternativo nao responde: sem conflito
   }
+
+  const st = (r: FetchResult) => (r.ok ? r.status : `ERR ${r.error ?? ''}`.trim())
+  console.info(JSON.stringify({
+    evt: 'aeo.analyze', host, canon, ms: Date.now() - t0, homeMs: tHome,
+    home: st(home), robots: st(robots), sitemap: st(sitemap), sitemapIndex: st(sitemapIndex), llms: st(llms), llmsFull: st(llmsFull),
+  }))
 
   return {
     input: host,
