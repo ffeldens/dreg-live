@@ -12,6 +12,8 @@ export interface BrandInfo {
   label: string
   host: string
   aliases: string[]
+  /** nome comercial extraido do site, usado nas perguntas diretas quando difere do digitado no form */
+  queryName?: string
 }
 
 export interface Profile {

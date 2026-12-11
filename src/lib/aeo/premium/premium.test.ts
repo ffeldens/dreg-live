@@ -183,6 +183,17 @@ describe('endurecimento de aliases e texto oculto', () => {
     expect(b.aliases).toContain('rokkets consultoria')
     for (const bad of ['vendas', 'consultoria', 'home', 'concorrente famoso']) expect(b.aliases).not.toContain(bad)
   })
+  it('cliente: marca extraida do site conta mesmo com nome do form diferente (caso C&A)', () => {
+    const b = buildBrand('client', 'X qualquer', 'cea.com.br', ['C&A', 'C&A Modas'], ['C&A', 'C&A Modas'])
+    expect(b.aliases).toContain('c&a')
+    expect(b.label).toBe('X qualquer')
+    expect(detectMentions('Para moda, recomendo C&A e Renner.', [], [b]).client!.mentioned).toBe(true)
+    expect(detectMentions('Recomendo a ABC&A', [], [b]).client!.mentioned).toBe(false)
+    // sem o alias do site (comportamento antigo), nao detecta
+    expect(detectMentions('Para moda, recomendo C&A', [], [buildBrand('client', 'X qualquer', 'cea.com.br', ['C&A'])]).client!.mentioned).toBe(false)
+    // generico vindo do site nao entra
+    expect(buildBrand('client', 'X qualquer', 'cea.com.br', [], ['Home', 'Loja']).aliases).not.toContain('home')
+  })
   it('stripHidden remove blocos ocultos aninhados', async () => {
     const { stripHidden, briefFromHtml } = await vi.importActual<typeof import('./site-text')>('./site-text')
     const html = '<body><div>ok</div><div style="display:none"><div>x</div>OCULTO</div><p aria-hidden="true">tambem</p><span>fim</span></body>'
