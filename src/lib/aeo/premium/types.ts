@@ -65,6 +65,8 @@ export interface JobState {
   technical?: Record<string, SiteReport>
   /** Preco cobrado e codigo promocional usado (medicao de conversao por canal). */
   pricing?: { code: string | null; cents: number; fullCents: number }
+  /** Sentimento e temas por marca (1 chamada de LLM). Opcional: ausente em jobs antigos e quando a etapa falha. */
+  sentiment?: BrandSentiment[]
 }
 
 export interface StageUsage {
@@ -197,6 +199,34 @@ export interface BrandView {
   engines: BrandViewEngine[]
 }
 
+export type Sentiment = 'positive' | 'neutral' | 'negative'
+
+export interface SentimentTheme {
+  label: string
+  sentiment: Sentiment
+  /** quantos trechos classificados sustentam o tema */
+  mentions: number
+}
+
+/** Sentimento das passagens que citam a marca, classificado por IA nas respostas coletadas na rodada. */
+export interface BrandSentiment {
+  key: BrandKey
+  label: string
+  host: string
+  /** trechos (respostas) que citam a marca no texto, antes da classificacao */
+  found: number
+  /** trechos efetivamente classificados */
+  analyzed: number
+  /** false = menos de 3 mencoes classificadas: sem percentuais nem temas */
+  sufficient: boolean
+  positivePct?: number
+  neutralPct?: number
+  negativePct?: number
+  /** positivePct - negativePct */
+  net?: number
+  themes: SentimentTheme[]
+}
+
 export interface ReportData {
   generatedAt: string
   company: string
@@ -222,4 +252,6 @@ export interface ReportData {
   brandView?: BrandView[]
   /** Ordem de citacao por marca. Ausente em relatorios antigos (jobs sem `rank` nas respostas). */
   position?: PositionRow[]
+  /** Sentimento e temas por marca. Ausente em relatorios antigos ou quando a etapa falhou. */
+  sentiment?: BrandSentiment[]
 }

@@ -113,6 +113,13 @@ export function renderEvolution(sub: SubscriptionRow, rounds: RoundRow[], o: Evo
 
   const alert = cmp && cur ? alertBlock(sub.company, cmp.overtakes, prev ? dateLabel(prev.generatedAt) : null) : ''
 
+  const sent = cur?.sentiment?.find((x) => x.key === 'client')
+  const sentimentLine = !sent
+    ? ''
+    : sent.sufficient
+      ? `<p style="color:${C.txt};font-size:14px;line-height:1.6;margin:14px 0 0;"><b>Sentimento nas respostas das IAs (última medição):</b> <b style="color:${C.teal};">${sent.positivePct}% positivo</b>, ${sent.neutralPct}% neutro, <b style="color:${sent.negativePct ? C.red : C.txt};">${sent.negativePct}% negativo</b>, em ${sent.analyzed} menções.</p>${small('Classificado por IA sobre as respostas coletadas na medição; amostra pequena, não é pesquisa de reputação.')}`
+      : `<p style="color:${C.mute};font-size:13px;line-height:1.6;margin:14px 0 0;">Sentimento: menções insuficientes para classificar na última medição.</p>`
+
   const list = [...rounds]
     .reverse()
     .map((r) => {
@@ -136,6 +143,7 @@ export function renderEvolution(sub: SubscriptionRow, rounds: RoundRow[], o: Evo
     ${alert}
     ${h2('Placar da última medição')}
     ${leaderboard}
+    ${sentimentLine}
     ${points.length ? `${h2('Tendência da presença')}${points.length > 1 ? small('Presença de cada marca (% das respostas que a citam) em cada medição. Respostas de IA variam de uma consulta para outra: pequenas oscilações são normais, o que importa é a tendência.') : small('A tendência aparece a partir da 2ª medição. Por enquanto o gráfico mostra o ponto de partida de cada marca.')}${lineChart(brands, points, 'presence')}` : ''}
     ${points.length > 1 ? `${h2('Evolução do share of voice')}${small('Fatia de cada marca nas citações das IAs em cada medição.')}${lineChart(brands, points, 'share')}` : ''}
     ${h2('Relatórios de cada mês')}
