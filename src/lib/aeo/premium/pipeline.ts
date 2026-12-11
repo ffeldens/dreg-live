@@ -5,6 +5,7 @@ import { scoreSite, type SiteReport } from '../scoring'
 import { normalizeSiteInput } from '../url-safety'
 import { buildBrand, detectMentions, norm, GENERIC } from './brands'
 import { costCapUsd, usdBrl } from './config'
+import { isMonitorJob, sendMonitorReportEmail } from '../monitor/email'
 import { sendCustomerFailureEmail, sendInternalAlert, sendPremiumReportEmail } from './email'
 import { abortedCostEstimate, askEngine, enabledEngines, isTimeoutError, hasAnyLlm, internalLlm, parseJson, tokenCostUsd, type LlmOut } from './llm'
 import { buildReport, answerKey } from './report'
@@ -290,7 +291,8 @@ function planFrom(p: z.infer<typeof planSchema>) {
 
 async function stageDeliver(job: JobRow) {
   if (!job.email_sent_at) {
-    const sent = await sendPremiumReportEmail(job)
+    // Rodadas do Monitor (payment_ref.provider = 'monitor') saem com alerta/evolucao; as demais, o relatorio avulso.
+    const sent = isMonitorJob(job) ? await sendMonitorReportEmail(job) : await sendPremiumReportEmail(job)
     if (!sent.ok) throw new Error(`envio do e-mail falhou: ${sent.error}`)
     job.email_sent_at = new Date().toISOString()
     job.email_id = sent.id ?? null

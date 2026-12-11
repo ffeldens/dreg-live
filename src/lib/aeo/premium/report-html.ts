@@ -156,6 +156,10 @@ export interface RenderOpts {
   pdfUrl?: string
   /** CTA de proximo passo; padrao = diagnostico comercial do Sales Club. */
   upsellUrl?: string
+  /** Titulo do cabecalho; padrao = "Relatório Premium de visibilidade em IAs" (o Monitor usa o proprio). */
+  heading?: string
+  /** HTML ja escapado, inserido no topo do conteudo (alerta e evolucao do Monitor). */
+  preface?: string
 }
 
 const PRINT_CSS = `@page{size:A4;margin:0}
@@ -213,11 +217,12 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
       <td style="color:${C.txt};font-size:15px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">${SALES_CLUB.name}</td>
       <td align="right" style="font-size:12px;"><a href="${SALES_CLUB.siteUrl}" style="color:#FFD0D0;text-decoration:none;">${SALES_CLUB.siteLabel}</a></td>
     </tr></table>
-    <h1 style="color:#FFFFFF;font-size:21px;margin:6px 0 0;">Relatório Premium de visibilidade em IAs</h1>
+    <h1 style="color:#FFFFFF;font-size:21px;margin:6px 0 0;">${esc(o.heading ?? 'Relatório Premium de visibilidade em IAs')}</h1>
     <div style="color:#FFD0D0;font-size:12px;margin-top:4px;">${esc(data.company)} · ${esc(data.host)} · ${esc(date)}</div>
   </td></tr>
   <tr><td style="padding:28px;">
-    ${o.variant === 'email' ? p(`Olá, ${o.name ?? ''}! Seu relatório está pronto. Abaixo o essencial; a versão online completa fica sempre disponível${o.reportUrl ? ` em ${o.reportUrl}` : ''}.`) : ''}
+    ${o.preface ?? ''}
+    ${o.variant === 'email' && !o.preface ? p(`Olá, ${o.name ?? ''}! Seu relatório está pronto. Abaixo o essencial; a versão online completa fica sempre disponível${o.reportUrl ? ` em ${o.reportUrl}` : ''}.`) : ''}
     ${o.variant === 'email' && o.reportUrl ? `<p style="margin:0 0 18px;">${btn(o.reportUrl, 'Abrir relatório online', C.dark)}${o.pdfUrl ? ' ' + btn(o.pdfUrl, 'Baixar PDF', C.line, 'border:1px solid ' + C.mute + ';') : ''}</p>` : ''}
     ${o.variant === 'page' && o.pdfUrl ? `<p class="noprint" style="margin:0 0 18px;">${btn(o.pdfUrl, 'Baixar PDF', C.dark)} <span style="font-size:12px;color:${C.mute};margin-left:8px;">ou use Ctrl+P para imprimir</span></p>` : ''}
 

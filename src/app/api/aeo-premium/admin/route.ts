@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { buildDashboard } from '@/lib/aeo/premium/dashboard'
+import { getMonitorStore } from '@/lib/aeo/monitor/store'
+import { buildDashboard, buildMonitorDashboard } from '@/lib/aeo/premium/dashboard'
 import { activateJob } from '@/lib/aeo/premium/activate'
 import { isAdmin } from '@/lib/aeo/premium/auth'
 import { sendPremiumReportEmail } from '@/lib/aeo/premium/email'
@@ -31,8 +32,11 @@ export async function GET(req: Request) {
   if (url.searchParams.get('dashboard') === '1') {
     const now = new Date()
     const [rows, leads] = await Promise.all([store.statsRows(), store.leadStats(new Date(now.getTime() - 32 * 86_400_000).toISOString())])
+    // Tabela do Monitor ausente (migration 0008 nao rodou) nao derruba o painel do premium.
+    const monitor = await getMonitorStore().list().then((subs) => buildMonitorDashboard(subs, rows, now)).catch(() => null)
     return NextResponse.json({
       ...buildDashboard(rows, leads.dates, now, leads.total),
+      monitor,
       anthropicAdminKeyConfigured: !!(process.env.ANTHROPIC_ADMIN_KEY || '').trim(),
     }, { headers: { 'Cache-Control': 'no-store' } })
   }

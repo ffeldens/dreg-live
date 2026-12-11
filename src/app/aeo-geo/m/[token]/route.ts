@@ -1,0 +1,36 @@
+import { siteBase } from '@/lib/aeo/premium/config'
+import { portalUrl } from '@/lib/aeo/monitor/config'
+import { renderEvolution } from '@/lib/aeo/monitor/evolution-html'
+import { getMonitorStore } from '@/lib/aeo/monitor/store'
+import { getStore } from '@/lib/aeo/premium/store'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'X-Robots-Tag': 'noindex, nofollow',
+  'Cache-Control': 'private, no-store',
+  'Referrer-Policy': 'no-referrer',
+}
+
+const page = (title: string, body: string, status = 200) =>
+  new Response(
+    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${title}</title></head><body style="margin:0;background:#0C0C0C;color:#FAFAFA;font-family:Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;"><div><h1 style="font-size:20px;">${title}</h1><p style="color:#9aa0a6;font-size:14px;">${body}</p></div></body></html>`,
+    { status, headers: HEADERS },
+  )
+
+/** Pagina de evolucao do assinante. Fica acessivel mesmo com a flag desligada: quem ja paga nao perde o acesso. */
+export async function GET(_req: Request, ctx: { params: Promise<{ token: string }> }) {
+  const { token } = await ctx.params
+  if (!/^[a-f0-9]{48}$/.test(token)) return page('Página não encontrada', 'Confira o link do e-mail.', 404)
+  try {
+    const sub = await getMonitorStore().getByToken(token)
+    if (!sub) return page('Página não encontrada', 'Confira o link do e-mail.', 404)
+    const rounds = await getStore().listRounds(sub.id)
+    return new Response(renderEvolution(sub, rounds, { portalHref: portalUrl(siteBase(), token) }), { headers: HEADERS })
+  } catch (err) {
+    console.error('[aeo-monitor] pagina de evolucao falhou:', err)
+    return page('Não conseguimos abrir agora', 'Tente de novo em instantes.', 500)
+  }
+}

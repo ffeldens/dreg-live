@@ -1,3 +1,5 @@
+import { monthlyCents } from '../monitor/config'
+import type { SubscriptionRow } from '../monitor/types'
 import type { JobStatus, StageUsage } from './types'
 
 /** Estimativa por teaser free (US$), medida nos logs "[aeo-geo] teaser". Nao esta no banco. */
@@ -27,7 +29,7 @@ export interface StatRow {
   finished_at: string | null
   report_token: string
   /** gravado na ativacao: provider 'stripe' (webhook, com amount_total), 'admin' (mark_paid) ou 'promo' (codigo de preco 0). */
-  payment_ref: { provider?: string; amount_total?: number | null } | null
+  payment_ref: { provider?: string; amount_total?: number | null; subscription_id?: string } | null
   pricing: { code: string | null; cents: number; fullCents: number } | null
 }
 
@@ -57,10 +59,11 @@ export function providerOf(bucket: string): 'openai' | 'anthropic' | 'perplexity
   }
 }
 
-export type PaymentOrigin = 'stripe' | 'courtesy' | 'unregistered'
+export type PaymentOrigin = 'stripe' | 'courtesy' | 'unregistered' | 'monitor'
 /** Dinheiro real so se o webhook do Stripe ativou o job. admin/promo/preco 0 = cortesia; sem provider conhecido = nao registrada. */
 export function paymentOrigin(j: Pick<StatRow, 'payment_ref' | 'pricing'>): PaymentOrigin {
   const p = j.payment_ref?.provider
+  if (p === 'monitor') return 'monitor' // rodada de assinatura: custo conta, receita esta no bloco do Monitor
   if (p === 'stripe') return 'stripe'
   if (p === 'admin' || p === 'promo') return 'courtesy'
   if (j.pricing && n(j.pricing.cents) === 0) return 'courtesy'
@@ -80,6 +83,7 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
     stripe: { jobs: 0, cents: 0 },
     courtesy: { jobs: 0, tableCents: 0, costUsd: 0, costBrl: 0 },
     unregistered: { jobs: 0, tableCents: 0 },
+    monitor: { jobs: 0, costUsd: 0, costBrl: 0 },
   }
   const providers: Record<string, { usd: number; requests: number; inTok: number; outTok: number }> = {}
   let costUsd = 0
@@ -121,6 +125,12 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
     if (j.paid_at) {
       if (!j.pricing) noPricing++
       const origin = paymentOrigin(j)
+      if (origin === 'monitor') {
+        origins.monitor.jobs++
+        origins.monitor.costUsd += usd
+        origins.monitor.costBrl += brl
+        continue
+      }
       const tableCents = n(j.pricing?.fullCents ?? j.pricing?.cents)
       // Receita Stripe = o que o Stripe cobrou (amount_total); sem ele, o preco gravado no job.
       const cents = origin === 'stripe' ? n(j.payment_ref?.amount_total ?? j.pricing?.cents) : n(j.pricing?.cents)
@@ -190,6 +200,7 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
         },
         // Pagos sem payment_ref conhecido (jobs antigos): nao classificados, fora da receita.
         unregistered: origins.unregistered,
+        monitorRounds: { jobs: origins.monitor.jobs, costUsd: r4(origins.monitor.costUsd), costBrl: r2(origins.monitor.costBrl) },
         byCode: Object.entries(revenue).map(([code, v]) => ({ code, ...v })).sort((a, b) => b.cents - a.cents),
         jobsWithoutPricing: noPricing,
       },
@@ -200,7 +211,8 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
         maxPerReportUsd: r4(maxCostUsd), maxPerReportBrl: r2(maxCostBrl),
       },
       // Receita Stripe - custo de API de todos os jobs (inclui falhos). Sem taxas do Stripe nem impostos.
-      estimatedMarginBrl: r2(stripeBrl - costBrl),
+      // Custo das rodadas do Monitor fica de fora: a receita delas (assinatura) tambem esta fora, e o Monitor tem margem propria.
+      estimatedMarginBrl: r2(stripeBrl - (costBrl - origins.monitor.costBrl)),
     },
     series: { reportsPerDay, costPerDay: costPerDay.map((d) => ({ ...d, usd: r4(d.usd), brl: r2(d.brl) })) },
     failures: { failed: byStatus.failed ?? 0, items: failures, stuck },
@@ -215,3 +227,59 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
   }
 }
 export type Dashboard = ReturnType<typeof buildDashboard>
+
+// ---------------------------------------------------------------- Monitor (assinaturas)
+
+export interface MonitorDashboard {
+  available: boolean
+  active: number
+  pastDue: number
+  canceled: number
+  /** MRR = assinaturas ativas x valor mensal (R$ 197 hoje). past_due nao entra. */
+  mrrCents: number
+  /** Custo de API das rodadas do Monitor nos ultimos 30 dias e margem aproximada (MRR - custo). */
+  cost30Brl: number
+  cost30Usd: number
+  marginBrl: number
+  upcoming: { id: string; company: string; site: string; email: string; nextRunAt: string; scheduledEnd: string | null }[]
+  canceledList: { id: string; company: string; email: string; canceledAt: string | null; createdAt: string }[]
+  pastDueList: { id: string; company: string; email: string }[]
+}
+
+export function buildMonitorDashboard(
+  subs: Pick<SubscriptionRow, 'id' | 'status' | 'company' | 'site_url' | 'email' | 'next_run_at' | 'cancel_at' | 'canceled_at' | 'created_at' | 'plan_interval' | 'price_cents'>[],
+  rows: Pick<StatRow, 'payment_ref' | 'created_at' | 'cost_usd' | 'cost_brl'>[],
+  now = new Date(),
+): MonitorDashboard {
+  const active = subs.filter((s) => s.status === 'active')
+  const mrrCents = active.reduce((sum, s) => sum + monthlyCents(s), 0)
+  const since = now.getTime() - 30 * 86_400_000
+  let cost30Usd = 0
+  let cost30Brl = 0
+  for (const r of rows) {
+    if (r.payment_ref?.provider !== 'monitor' || new Date(r.created_at).getTime() < since) continue
+    cost30Usd += n(r.cost_usd)
+    cost30Brl += n(r.cost_brl)
+  }
+  return {
+    available: true,
+    active: active.length,
+    pastDue: subs.filter((s) => s.status === 'past_due').length,
+    canceled: subs.filter((s) => s.status === 'canceled').length,
+    mrrCents,
+    cost30Brl: r2(cost30Brl),
+    cost30Usd: r4(cost30Usd),
+    marginBrl: r2(mrrCents / 100 - cost30Brl),
+    upcoming: active
+      .filter((s) => s.next_run_at)
+      .sort((a, b) => a.next_run_at!.localeCompare(b.next_run_at!))
+      .slice(0, 15)
+      .map((s) => ({ id: s.id, company: s.company, site: s.site_url, email: s.email, nextRunAt: s.next_run_at!, scheduledEnd: s.cancel_at })),
+    canceledList: subs
+      .filter((s) => s.status === 'canceled')
+      .sort((a, b) => (b.canceled_at ?? b.created_at).localeCompare(a.canceled_at ?? a.created_at))
+      .slice(0, 15)
+      .map((s) => ({ id: s.id, company: s.company, email: s.email, canceledAt: s.canceled_at, createdAt: s.created_at })),
+    pastDueList: subs.filter((s) => s.status === 'past_due').map((s) => ({ id: s.id, company: s.company, email: s.email })),
+  }
+}

@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { AeoForm } from '@/components/aeo/AeoForm'
 import { formatBRL, premiumEnabled, premiumPriceCents, siteBase } from '@/lib/aeo/premium/config'
 import { SALES_CLUB } from '@/lib/aeo/premium/contact'
+import { monitorEnabled } from '@/lib/aeo/monitor/config'
+import { monitorPrice } from '@/lib/aeo/monitor/content'
 import { CHECKS, faq, LP_DESCRIPTION, LP_TITLE, PREMIUM_ITEMS, STEPS } from '@/lib/aeo/lp/content'
 
 const URL_LP = `${siteBase()}/aeo-geo`
@@ -52,6 +54,7 @@ const h2 = 'mb-4 text-2xl font-bold text-paper-pure'
 
 export default function AeoGeoPage() {
   const premium = premiumEnabled()
+  const monitor = monitorEnabled()
   const price = formatBRL(premiumPriceCents())
   return (
     <main>
@@ -126,6 +129,15 @@ export default function AeoGeoPage() {
           <p className="mb-1 text-sm text-paper/90">Tem um código do Sales Club? Use no campo &quot;Código promocional&quot; do formulário de pedido.</p>
           <p className="mb-4 text-xs text-mute">As respostas das IAs variam de uma consulta para outra. O relatório é uma fotografia do momento em que foi gerado e não garante posição futura.</p>
           <a className="btn-primary" href="/aeo-geo/premium">Quero o Relatório de Visibilidade em IA</a>
+        </section>
+      )}
+
+      {monitor && (
+        <section className={`${wrap} py-8`} id="monitor">
+          <h2 className={h2}>Quer acompanhar isso todo mês? Conheça o Monitor AEO e GEO</h2>
+          <p className="mb-3 text-sm text-paper/90">As respostas das IAs mudam e os seus concorrentes também se movem. O Monitor refaz a medição todo mês, mostra a evolução e avisa quando um concorrente passa a sua empresa.</p>
+          <p className="mb-4 text-lg font-bold text-paper-pure">{monitorPrice()} <span className="text-sm font-normal text-mute">por mês, cancele quando quiser</span></p>
+          <a className="btn-primary" href="/aeo-geo/monitor">Conhecer o Monitor</a>
         </section>
       )}
 
