@@ -31,7 +31,7 @@ export function usableAlias(a: string): boolean {
 }
 
 /** Termos genericos: sozinhos nao identificam uma marca (inflariam o share of voice do concorrente). */
-const GENERIC = new Set([
+export const GENERIC = new Set([
   'vendas', 'venda', 'home', 'inicio', 'consultoria', 'empresa', 'empresas', 'site', 'pagina', 'blog', 'servicos', 'solucoes',
   'tecnologia', 'marketing', 'gestao', 'comercial', 'brasil', 'negocios', 'grupo', 'online', 'digital', 'sistema', 'sistemas',
   'software', 'portal', 'loja', 'contato', 'sobre', 'clientes', 'produtos', 'agencia', 'plataforma', 'treinamento', 'cursos',
@@ -51,11 +51,17 @@ function relatedAlias(alias: string, anchors: string[]): boolean {
   })
 }
 
-export function buildBrand(key: BrandKey, label: string, host: string, extra: string[] = []): BrandInfo {
+/**
+ * `trusted` = aliases vindos do proprio site do cliente (nome extraido, og:site_name): nao exigem relacao
+ * com o nome digitado no form (que pode ser razao social ou texto livre) e aceitam 3 caracteres (ex.: "C&A").
+ * Termos genericos continuam descartados.
+ */
+export function buildBrand(key: BrandKey, label: string, host: string, extra: string[] = [], trusted: string[] = []): BrandInfo {
   const hostAliases = aliasesFromHost(host)
   const anchors = [label, ...hostAliases]
   const related = extra.filter((e) => relatedAlias(e, anchors))
-  const aliases = [...new Set([label, ...related, ...hostAliases].map(norm).filter(usableAlias))]
+  const own = trusted.filter((t) => t && !GENERIC.has(norm(t)) && norm(t).length >= 3)
+  const aliases = [...new Set([label, ...related, ...own, ...hostAliases].map(norm).filter((a) => usableAlias(a) || own.some((o) => norm(o) === a)))]
   return { key, label, host: hostOf(host), aliases }
 }
 
