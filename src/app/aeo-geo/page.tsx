@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { AeoForm } from '@/components/aeo/AeoForm'
+import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { formatBRL, premiumEnabled, premiumPriceCents, siteBase } from '@/lib/aeo/premium/config'
 import { SALES_CLUB } from '@/lib/aeo/premium/contact'
 import { monitorEnabled } from '@/lib/aeo/monitor/config'
@@ -58,6 +59,7 @@ export default function AeoGeoPage() {
   const price = formatBRL(premiumPriceCents())
   return (
     <main>
+      <UtmCapture />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(premium)).replace(/</g, '\\u003c') }} />
 
       <header className={`${wrap} pb-10 pt-12`}>

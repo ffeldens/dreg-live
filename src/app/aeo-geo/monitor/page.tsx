@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { PremiumForm } from '@/components/aeo/PremiumForm'
 import { siteBase } from '@/lib/aeo/premium/config'
 import { SALES_CLUB } from '@/lib/aeo/premium/contact'
@@ -69,6 +70,7 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
   const price = monitorPrice()
   return (
     <main>
+      <UtmCapture />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, '\\u003c') }} />
 
       <header className={`${wrap} pb-10 pt-12`}>

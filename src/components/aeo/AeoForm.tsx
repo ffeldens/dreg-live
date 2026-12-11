@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
+import { captureUtm, readUtm } from '@/lib/aeo/utm-client'
 
 type Status = 'idle' | 'sending' | 'done' | 'error'
 
@@ -14,6 +15,7 @@ export function AeoForm({ premium = false, embedded = false }: { premium?: boole
     e.preventDefault()
     if (status === 'sending') return
     const fd = new FormData(e.currentTarget)
+    captureUtm() // cobre quem chegou direto na rota do form com utm na URL
     const payload = {
       name: String(fd.get('name') ?? ''),
       company: String(fd.get('company') ?? ''),
@@ -23,6 +25,7 @@ export function AeoForm({ premium = false, embedded = false }: { premium?: boole
       competitorUrl: String(fd.get('competitorUrl') ?? ''),
       lgpd: fd.get('lgpd') === 'on',
       website: String(fd.get('website') ?? ''),
+      utm: readUtm(),
     }
     if (payload.whatsapp.length < 10 || payload.whatsapp.length > 11) {
       setError('Informe um WhatsApp válido com DDD.')

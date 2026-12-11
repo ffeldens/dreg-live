@@ -8,6 +8,7 @@ import { scoreSite } from '@/lib/aeo/scoring'
 import { normalizeSiteInput, UnsafeUrlError } from '@/lib/aeo/url-safety'
 import { sendAeoEmail } from '@/lib/aeo/email-aeo'
 import { runTeaser, type TeaserResult } from '@/lib/aeo/teaser'
+import { leadSourceFor, sanitizeUtm, type Utm } from '@/lib/aeo/utm'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -25,6 +26,8 @@ const schema = z.object({
   lgpd: z.literal(true, { errorMap: () => ({ message: 'É preciso aceitar o contato.' }) }),
   // honeypot: deve vir vazio
   website: z.string().max(0).optional(),
+  // atribuicao por canal; nao confiavel, e re-sanitizada abaixo
+  utm: z.unknown().optional(),
 })
 
 const LEAD_ENDPOINT = process.env.SITE_LEAD_URL || 'https://salesclub.com.br/api/lead'
@@ -32,7 +35,14 @@ const LEAD_ENDPOINT = process.env.SITE_LEAD_URL || 'https://salesclub.com.br/api
 /** Best-effort: lead no Supabase. Nunca lanca. */
 async function saveLead(row: Record<string, unknown>): Promise<void> {
   try {
-    const { error } = await getSupabaseAdminClient().from('aeo_leads').insert(row)
+    const db = getSupabaseAdminClient()
+    let { error } = await db.from('aeo_leads').insert(row)
+    // Coluna utm (migracao 0009) ainda nao aplicada: nao perde o lead, regrava sem ela.
+    if (error && 'utm' in row && /utm/i.test(error.message)) {
+      const { utm: _utm, ...rest } = row
+      void _utm
+      ;({ error } = await db.from('aeo_leads').insert(rest))
+    }
     if (error) console.error('[aeo-geo] aeo_leads insert falhou (tabela existe?):', error.message)
   } catch (err) {
     console.error('[aeo-geo] aeo_leads indisponivel:', err)
@@ -43,9 +53,10 @@ async function saveLead(row: Record<string, unknown>): Promise<void> {
 async function postSiteLead(p: {
   name: string; company: string; email: string; whatsapp: string; siteUrl: string; competitorUrl: string
   scores: { mine: unknown; rival: unknown }
+  utm: Utm
 }): Promise<void> {
   try {
-    const res = await fetch(LEAD_ENDPOINT, {
+    const send = (source: string) => fetch(LEAD_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(8000),
@@ -55,12 +66,17 @@ async function postSiteLead(p: {
         whatsapp: p.whatsapp,
         empresa: p.company,
         consentimento: true,
-        source: 'aeo-geo',
+        source,
         produto: 'aeo-geo',
         mensagem: `Ferramenta AEO/GEO. Site: ${p.siteUrl} | Concorrente: ${p.competitorUrl} | Scores: ${JSON.stringify(p.scores)}`,
         page_url: 'https://diagnostico.mudacao.com.br/aeo-geo',
+        ...p.utm,
       }),
     })
+    const source = leadSourceFor(p.utm)
+    let res = await send(source)
+    // Site oficial ainda sem a variante (whitelist de origens): nao perde o lead, cai em aeo-geo.
+    if (res.status === 422 && source !== 'aeo-geo') res = await send('aeo-geo')
     if (!res.ok) console.error('[aeo-geo] /api/lead do site oficial respondeu', res.status, (await res.text()).slice(0, 300))
   } catch (err) {
     console.error('[aeo-geo] POST /api/lead falhou:', err)
@@ -90,6 +106,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: first }, { status: 400 })
   }
   const input = parsed.data
+  const utm = sanitizeUtm(input.utm)
 
   // Persistente: teto generoso por IP (a ferramenta e usada em sala, mesmo wi-fi) e 3 por dia por e-mail de destino.
   const [byIp, byEmail] = await Promise.all([
@@ -138,10 +155,11 @@ export async function POST(req: Request) {
       competitor_url: rivalUrl.hostname,
       scores,
       lgpd: true,
+      ...(Object.keys(utm).length ? { utm } : {}),
     }),
     postSiteLead({
       name: input.name, company: input.company, email: input.email, whatsapp: input.whatsapp,
-      siteUrl: mineUrl.hostname, competitorUrl: rivalUrl.hostname, scores,
+      siteUrl: mineUrl.hostname, competitorUrl: rivalUrl.hostname, scores, utm,
     }),
   ])
 
