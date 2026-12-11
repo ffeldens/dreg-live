@@ -132,7 +132,14 @@ function teaserBrands(mine: SiteAnalysis, rival: SiteAnalysis, company: string):
 /** Marca nas respostas: reaproveita a deteccao do premium. */
 export function scoreAnswer(text: string, client: BrandInfo, rival: BrandInfo): { mine: boolean; rival: boolean } {
   const m = detectMentions(text, [], [client, rival])
-  return { mine: !!m.client?.mentioned, rival: !!m.c1?.mentioned }
+  // Dominio sem hifen ("vinicolaaurora") nao casa com o nome falado ("Vinicola Aurora"): para aliases longos,
+  // compara tambem sem espacos. Longo o bastante (9+) para nao gerar falso positivo.
+  const flat = norm(text).replace(/[^a-z0-9&]+/g, '')
+  const flatHit = (b: BrandInfo) => b.aliases.some((a) => {
+    const f = a.replace(/[^a-z0-9&]+/g, '')
+    return f.length >= 9 && flat.includes(f)
+  })
+  return { mine: !!m.client?.mentioned || flatHit(client), rival: !!m.c1?.mentioned || flatHit(rival) }
 }
 
 // ----------------------------------------------------------------- run
