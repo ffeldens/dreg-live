@@ -64,6 +64,15 @@ describe('deteccao de mencao no teaser', () => {
   })
 })
 
+describe('dominio sem hifen vs nome falado', () => {
+  it('vinicolaaurora.com.br casa com "Vinícola Aurora" no texto', () => {
+    const client = buildBrand('client', 'Salton', 'salton.com.br')
+    const rival = buildBrand('c1', 'vinicolaaurora', 'vinicolaaurora.com.br')
+    expect(scoreAnswer('Destaque para a Vinícola Aurora, em Bento Gonçalves.', client, rival)).toEqual({ mine: false, rival: true })
+    expect(scoreAnswer('Miolo e Casa Valduga.', client, rival)).toEqual({ mine: false, rival: false })
+  })
+})
+
 describe('runTeaser', () => {
   const segLlm = async () => ({ segment: 'moda online' }) // nunca chamar LLM real nos testes
   const mine = site('cea.com.br', 'C&A | Moda feminina e masculina online', 'C&A')
