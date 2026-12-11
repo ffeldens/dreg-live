@@ -54,6 +54,19 @@ describe('buildDashboard', () => {
     expect(d.totals.estimatedMarginBrl).toBe(99 - 36)
   })
 
+  it('Stripe modo teste (livemode false) nao e receita; true e ausente (jobs antigos) sao', () => {
+    const d = buildDashboard([
+      row({ cost_brl: 5, payment_ref: { provider: 'stripe', amount_total: 4700, livemode: false }, pricing: null }),
+      row({ cost_brl: 5, payment_ref: { provider: 'stripe', amount_total: 4700, livemode: true } }),
+      row({ cost_brl: 5, payment_ref: { provider: 'stripe', amount_total: 9900 } }),
+    ], [], NOW)
+    const r = d.totals.revenue
+    expect(r.stripeCents).toBe(4700 + 9900)
+    expect(r.stripeJobs).toBe(2)
+    expect(r.stripeTest).toEqual({ jobs: 1, cents: 4700, costUsd: 1, costBrl: 5 })
+    expect(r.byCode.find((c) => c.code === 'sem registro')).toMatchObject({ origin: 'stripe_test', cents: 0 })
+  })
+
   it('series de 30 dias no fuso de Sao Paulo, presos e consumo por provedor', () => {
     const d = buildDashboard([
       row({ created_at: '2026-12-11T01:00:00Z', finished_at: '2026-12-11T02:00:00Z', cost_brl: 4, usage_by_stage: {

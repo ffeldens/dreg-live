@@ -11,7 +11,7 @@ export type RunKind = 'first' | 'monthly'
  * payment_ref.provider = 'monitor' (o cliente paga pela assinatura, nao por job), e dispara a fila.
  * O kick e best-effort: se falhar, o cron de 5 min do premium religa o job.
  */
-export async function startMonitorRun(sub: SubscriptionRow, kind: RunKind): Promise<JobRow> {
+export async function startMonitorRun(sub: SubscriptionRow, kind: RunKind, livemode?: boolean): Promise<JobRow> {
   const store = getStore()
   const job = await store.create({
     name: sub.name,
@@ -29,6 +29,7 @@ export async function startMonitorRun(sub: SubscriptionRow, kind: RunKind): Prom
     subscription_id: sub.id,
     stripe_subscription_id: sub.stripe_subscription_id,
     kind,
+    ...(livemode === undefined ? {} : { livemode }),
     at: new Date().toISOString(),
   })
   if (!paid) throw new Error(`monitor: nao consegui marcar o job ${job.id} como pago`)

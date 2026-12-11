@@ -69,6 +69,7 @@ export async function POST(req: Request) {
     const job = await activateJob(jobId, {
       provider: 'stripe',
       event_id: event.id,
+      livemode: event.livemode,
       session_id: session.id,
       payment_intent: typeof session.payment_intent === 'string' ? session.payment_intent : null,
       amount_total: session.amount_total,

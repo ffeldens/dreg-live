@@ -15,7 +15,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 const usd = (v: number, d = 2) => `US$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d })}`
 const dt = (s: string) => new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const STATUS: Record<string, string> = { done: 'Concluído', failed: 'Falhou', processing: 'Processando', paid: 'Pago, na fila', pending_payment: 'Aguardando pagamento' }
-const ORIGIN: Record<string, string> = { stripe: 'Stripe', courtesy: 'Cortesia', unregistered: 'Origem não registrada', monitor: 'Monitor', mixed: 'Misto' }
+const ORIGIN: Record<string, string> = { stripe: 'Stripe', stripe_test: 'Teste (Stripe modo teste)', courtesy: 'Cortesia', unregistered: 'Origem não registrada', monitor: 'Monitor', mixed: 'Misto' }
 const PROVIDERS: { id: string; label: string; href: string }[] = [
   { id: 'openai', label: 'OpenAI (ChatGPT)', href: 'https://platform.openai.com/usage' },
   { id: 'anthropic', label: 'Anthropic (Claude)', href: 'https://platform.claude.com' },
@@ -186,6 +186,11 @@ export function AeoAdminDashboard() {
             <b className="text-paper">Cortesias e testes internos</b>
             <p className="text-xs text-mute">{t.revenue.courtesy.jobs} job(s). Valor de tabela: {brl(t.revenue.courtesy.tableCents / 100)} (não é receita)</p>
             <p className="text-xs text-mute">Custo das cortesias: {brl(t.revenue.courtesy.costBrl)} ({usd(t.revenue.courtesy.costUsd)})</p>
+          </div>
+          <div className="rounded-lg border border-ink-line p-3 text-sm">
+            <b className="text-paper">Teste (Stripe modo teste)</b>
+            <p className="text-xs text-mute">{t.revenue.stripeTest.jobs} job(s). Cobrado no modo teste: {brl(t.revenue.stripeTest.cents / 100)} (não é receita)</p>
+            <p className="text-xs text-mute">Custo: {brl(t.revenue.stripeTest.costBrl)} ({usd(t.revenue.stripeTest.costUsd)})</p>
           </div>
           <div className="rounded-lg border border-ink-line p-3 text-sm">
             <b className="text-paper">Origem não registrada</b>

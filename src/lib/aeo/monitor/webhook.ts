@@ -102,7 +102,7 @@ async function onCheckout(event: Stripe.Event): Promise<MonitorOutcome> {
 
   // Primeira medicao imediata. Reentrega do Stripe (created=false) so refaz se a primeira falhou antes de gravar o job.
   if (created || !row.last_job_id) {
-    const job = await startMonitorRun(row, 'first')
+    const job = await startMonitorRun(row, 'first', event.livemode)
     await monitors.update(row.id, { last_job_id: job.id, last_run_at: now.toISOString() })
     if (created) {
       await sendInternalAlert(`Nova assinatura do Monitor: ${row.company}`, [
