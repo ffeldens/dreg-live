@@ -26,6 +26,8 @@ export interface StatRow {
   paid_at: string | null
   finished_at: string | null
   report_token: string
+  /** gravado na ativacao: provider 'stripe' (webhook, com amount_total), 'admin' (mark_paid) ou 'promo' (codigo de preco 0). */
+  payment_ref: { provider?: string; amount_total?: number | null } | null
   pricing: { code: string | null; cents: number; fullCents: number } | null
 }
 
@@ -55,6 +57,16 @@ export function providerOf(bucket: string): 'openai' | 'anthropic' | 'perplexity
   }
 }
 
+export type PaymentOrigin = 'stripe' | 'courtesy' | 'unregistered'
+/** Dinheiro real so se o webhook do Stripe ativou o job. admin/promo/preco 0 = cortesia; sem provider conhecido = nao registrada. */
+export function paymentOrigin(j: Pick<StatRow, 'payment_ref' | 'pricing'>): PaymentOrigin {
+  const p = j.payment_ref?.provider
+  if (p === 'stripe') return 'stripe'
+  if (p === 'admin' || p === 'promo') return 'courtesy'
+  if (j.pricing && n(j.pricing.cents) === 0) return 'courtesy'
+  return 'unregistered'
+}
+
 export function buildDashboard(rows: StatRow[], leadDates: string[], now = new Date(), totalLeads = leadDates.length) {
   const days = lastDays(now)
   const idx = new Map(days.map((d, i) => [d, i]))
@@ -63,7 +75,12 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
   const leadsPerDay = days.map((date) => ({ date, count: 0 }))
 
   const byStatus: Record<string, number> = { pending_payment: 0, paid: 0, processing: 0, done: 0, failed: 0 }
-  const revenue: Record<string, { jobs: number; cents: number }> = {}
+  const revenue: Record<string, { jobs: number; cents: number; origin: PaymentOrigin | 'mixed' }> = {}
+  const origins = {
+    stripe: { jobs: 0, cents: 0 },
+    courtesy: { jobs: 0, tableCents: 0, costUsd: 0, costBrl: 0 },
+    unregistered: { jobs: 0, tableCents: 0 },
+  }
   const providers: Record<string, { usd: number; requests: number; inTok: number; outTok: number }> = {}
   let costUsd = 0
   let costBrl = 0
@@ -72,7 +89,6 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
   let doneCostUsd = 0
   let doneCostBrl = 0
   let doneCount = 0
-  let grossCents = 0
   let noPricing = 0
 
   for (const j of rows) {
@@ -104,12 +120,27 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
     }
     if (j.paid_at) {
       if (!j.pricing) noPricing++
-      const cents = n(j.pricing?.cents)
+      const origin = paymentOrigin(j)
+      const tableCents = n(j.pricing?.fullCents ?? j.pricing?.cents)
+      // Receita Stripe = o que o Stripe cobrou (amount_total); sem ele, o preco gravado no job.
+      const cents = origin === 'stripe' ? n(j.payment_ref?.amount_total ?? j.pricing?.cents) : n(j.pricing?.cents)
       const label = j.pricing?.code ?? (j.pricing ? 'cheio' : 'sem registro')
-      const b = (revenue[label] ??= { jobs: 0, cents: 0 })
+      const b = (revenue[label] ??= { jobs: 0, cents: 0, origin })
+      if (b.origin !== origin) b.origin = 'mixed'
       b.jobs++
-      b.cents += cents
-      grossCents += cents
+      if (origin === 'stripe') {
+        b.cents += cents
+        origins.stripe.jobs++
+        origins.stripe.cents += cents
+      } else if (origin === 'courtesy') {
+        origins.courtesy.jobs++
+        origins.courtesy.tableCents += tableCents
+        origins.courtesy.costUsd += usd
+        origins.courtesy.costBrl += brl
+      } else {
+        origins.unregistered.jobs++
+        origins.unregistered.tableCents += tableCents
+      }
     }
   }
   for (const d of leadDates) {
@@ -140,7 +171,7 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
       reportPath: j.status === 'done' ? `/aeo-geo/r/${j.report_token}` : null,
     }))
 
-  const grossBrl = grossCents / 100
+  const stripeBrl = origins.stripe.cents / 100
   const leads30 = leadsPerDay.reduce((s, d) => s + d.count, 0)
   return {
     generatedAt: now.toISOString(),
@@ -149,7 +180,16 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
       byStatus,
       reportsGenerated: byStatus.done ?? 0,
       revenue: {
-        grossCents,
+        // Receita real: so jobs ativados pelo webhook do Stripe.
+        stripeCents: origins.stripe.cents,
+        stripeJobs: origins.stripe.jobs,
+        // Nao e receita: valor de tabela que teria sido cobrado + custo de API que a casa banca.
+        courtesy: {
+          jobs: origins.courtesy.jobs, tableCents: origins.courtesy.tableCents,
+          costUsd: r4(origins.courtesy.costUsd), costBrl: r2(origins.courtesy.costBrl),
+        },
+        // Pagos sem payment_ref conhecido (jobs antigos): nao classificados, fora da receita.
+        unregistered: origins.unregistered,
         byCode: Object.entries(revenue).map(([code, v]) => ({ code, ...v })).sort((a, b) => b.cents - a.cents),
         jobsWithoutPricing: noPricing,
       },
@@ -159,8 +199,8 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
         avgPerReportBrl: doneCount ? r2(doneCostBrl / doneCount) : 0,
         maxPerReportUsd: r4(maxCostUsd), maxPerReportBrl: r2(maxCostBrl),
       },
-      // Receita bruta paga - custo de API de todos os jobs (inclui falhos). Sem taxas do Stripe nem impostos.
-      estimatedMarginBrl: r2(grossBrl - costBrl),
+      // Receita Stripe - custo de API de todos os jobs (inclui falhos). Sem taxas do Stripe nem impostos.
+      estimatedMarginBrl: r2(stripeBrl - costBrl),
     },
     series: { reportsPerDay, costPerDay: costPerDay.map((d) => ({ ...d, usd: r4(d.usd), brl: r2(d.brl) })) },
     failures: { failed: byStatus.failed ?? 0, items: failures, stuck },

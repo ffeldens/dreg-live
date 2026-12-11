@@ -120,7 +120,7 @@ class SupabaseStore implements JobStore {
       const { data, error } = await this.db()
         .from('aeo_premium_jobs')
         .select(
-          'id,created_at,updated_at,status,stage,company,site_url,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,paid_at,finished_at,report_token,pricing:state->pricing',
+          'id,created_at,updated_at,status,stage,company,site_url,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,paid_at,finished_at,report_token,payment_ref,pricing:state->pricing',
         )
         .order('created_at', { ascending: true })
         .range(from, from + 999)
