@@ -37,6 +37,10 @@ describe('segmento do title', () => {
     expect(segmentFromTitle('Sales Club | Consultoria de vendas B2B', ['Sales Club'])).toBe('consultoria de vendas B2B')
     expect(segmentFromTitle('Rokkets - Consultoria de CX e EX', ['Rokkets'])).toBe('consultoria de CX e EX')
   })
+  it('slogan com artigo ou superlativo nao vira segmento', () => {
+    expect(segmentFromTitle('Sales Club | O maior ecossistema de vendas do Brasil', ['Sales Club'])).toBeNull()
+    expect(segmentFromTitle('Rokkets | Consultoria em Gestão de Experiências no Brasil', ['Rokkets'])).toBe('consultoria em Gestão de Experiências')
+  })
   it('title so com marca ou generico nao rende segmento', () => {
     expect(segmentFromTitle('Rokkets', ['Rokkets'])).toBeNull()
     expect(segmentFromTitle('Home | Rokkets', ['Rokkets'])).toBeNull()

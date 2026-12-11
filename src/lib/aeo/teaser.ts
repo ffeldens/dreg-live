@@ -75,13 +75,15 @@ export function segmentFromTitle(title: string | null | undefined, brandNames: s
   if (!title) return null
   const names = brandNames.map(norm).filter((n) => n.length >= 3)
   for (const raw of title.split(TITLE_SEP)) {
-    const part = clean(raw)
+    const part = clean(raw).replace(/\s+(no|do|em todo o)\s+Brasil$/i, '')
     const words = part.split(' ').filter(Boolean)
     if (words.length < 2 || words.length > 7 || part.length > 60) continue
     const n = norm(part)
     if (names.some((x) => n.includes(x))) continue
     if (words.every((w) => GENERIC.has(norm(w)) || STOP.has(norm(w)))) continue
     if (/^(home|inicio|pagina inicial|bem[- ]vindo)/.test(n)) continue
+    // slogan, nao categoria: comeca com artigo ou traz superlativo/promessa
+    if (/^(o|a|os|as|um|uma)\s/.test(n) || /\b(maior|melhor|lider|numero 1|referencia|nosso|sua|seu|voce)\b/.test(n)) continue
     return lowerFirst(part)
   }
   return null
