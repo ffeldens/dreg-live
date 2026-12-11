@@ -75,8 +75,17 @@ export async function safeFetch(startUrl: string, opts: Opts): Promise<FetchResu
     }
     return fail('redirects demais')
   } catch (err) {
-    return fail(err instanceof Error ? err.message : 'erro')
+    return fail(describeError(err))
   }
+}
+
+/** Mensagem + codigo de sistema (ECONNRESET, ETIMEDOUT, ERR_TLS_*...): sem o codigo, "fetch failed" e
+ * "The operation was aborted" escondem se foi timeout, reset pelo WAF ou handshake TLS. */
+function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return 'erro'
+  const e = err as Error & { code?: string; cause?: { code?: string } }
+  const code = e.code ?? e.cause?.code
+  return code && !err.message.includes(code) ? `${code}: ${err.message}` : err.message
 }
 
 interface PinnedRes {

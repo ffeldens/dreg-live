@@ -146,6 +146,64 @@ describe('expiracao (410) e revoke_token', () => {
   })
 })
 
+describe('admin reprocess', () => {
+  const post = async (body: Record<string, unknown>, auth = 'Bearer admin-tok') => {
+    const { POST } = await import('../../../app/api/aeo-premium/admin/route')
+    return POST(new Request('http://x/admin', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify(body) }))
+  }
+  const done = () => newJob({
+    status: 'done', stage: 'deliver', paid_at: new Date().toISOString(), finished_at: new Date().toISOString(),
+    email_sent_at: '2026-12-10T10:00:00.000Z', email_id: 'em_1', attempts: 2, error: 'x',
+    state: { answers: { '1:gpt': { q: 1, engine: 'gpt', text: 'ok', citations: [], mentions: {} } } } as never,
+  })
+
+  it('exige Bearer do admin', async () => {
+    const job = await done()
+    expect((await post({ action: 'reprocess', jobId: job.id }, 'Bearer errado')).status).toBe(401)
+    expect(kicks).toHaveLength(0)
+  })
+
+  it('job done volta a technical/paid, zera finished_at, preserva e-mail e respostas e dispara', async () => {
+    const job = await done()
+    const res = await post({ action: 'reprocess', jobId: job.id })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ ok: true, stage: 'technical', kicked: true })
+    const j = (await getStore().get(job.id))!
+    expect(j).toMatchObject({ status: 'paid', stage: 'technical', finished_at: null, attempts: 0, error: null, locked_until: null })
+    expect(j.email_sent_at).toBe('2026-12-10T10:00:00.000Z')
+    expect(j.email_id).toBe('em_1')
+    expect(Object.keys(j.state.answers)).toEqual(['1:gpt'])
+    expect(kicks).toEqual([job.id])
+  })
+
+  it('aceita stage=report e rejeita outros stages', async () => {
+    const job = await done()
+    expect((await (await post({ action: 'reprocess', jobId: job.id, stage: 'report' })).json()).stage).toBe('report')
+    expect((await getStore().get(job.id))!.stage).toBe('report')
+    expect((await post({ action: 'reprocess', jobId: job.id, stage: 'extract' })).status).toBe(400)
+  })
+
+  it('apaga o PDF em cache', async () => {
+    const pdfCache = await import('./pdf-cache')
+    const spy = vi.spyOn(pdfCache, 'deletePdf')
+    const job = await done()
+    await post({ action: 'reprocess', jobId: job.id })
+    expect(spy).toHaveBeenCalledWith(job.id)
+    spy.mockRestore()
+  })
+
+  it('recusa job inexistente (404), nao pago (409) e failed/processing (409)', async () => {
+    expect((await post({ action: 'reprocess', jobId: '00000000-0000-4000-8000-000000000000' })).status).toBe(404)
+    const unpaid = await newJob({ status: 'pending_payment' as never })
+    expect((await post({ action: 'reprocess', jobId: unpaid.id })).status).toBe(409)
+    const failed = await newJob({ status: 'failed', paid_at: new Date().toISOString() })
+    expect((await post({ action: 'reprocess', jobId: failed.id })).status).toBe(409)
+    const proc = await newJob({ status: 'processing', paid_at: new Date().toISOString() })
+    expect((await post({ action: 'reprocess', jobId: proc.id })).status).toBe(409)
+    expect(kicks).toHaveLength(0)
+  })
+})
+
 describe('stripHidden em HTML real', () => {
   it('remove texto oculto (atributo, aria, style, classe hidden) e mantem o que so some em breakpoint', async () => {
     const { stripHidden, briefFromHtml } = await vi.importActual<typeof import('./site-text')>('./site-text')
