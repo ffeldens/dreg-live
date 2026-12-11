@@ -224,3 +224,46 @@ describe('rate limit persistente (modo memoria) e expiracao de token', () => {
     delete process.env.AEO_REPORT_TTL_DAYS
   })
 })
+
+describe('resumo e sintese de marca', () => {
+  const profile = {
+    category: 'estacionamento', valueProp: 'v', audience: 'a',
+    brands: [buildBrand('client', 'Autovagas', 'autovagas.com.br'), buildBrand('c1', 'Estapar', 'estapar.com.br')],
+  } as unknown as import('./types').Profile
+  const engines = [{ id: 'openai', label: 'ChatGPT' }, { id: 'gemini', label: 'Gemini' }] as import('./types').EngineMeta[]
+  const questions = [
+    { id: 1, stage: 'marca', brand: 'client', text: 'O que e a Autovagas?' },
+    { id: 2, stage: 'marca', brand: 'client', text: 'A Autovagas e confiavel?' },
+    { id: 3, stage: 'consideracao', text: 'Qual melhor estacionamento?' },
+  ] as unknown as import('./types').BuyerQuestion[]
+  const rec = (q: number, engine: string, text: string) => ({
+    q, engine, text, mentions: { client: { mentioned: false, cited: false }, c1: { mentioned: true, cited: false } }, citations: [], error: undefined,
+  }) as unknown as import('./types').AnswerRecord
+
+  it('todas as presencas em 0%: frase propria, sem "mais/menos aparece"', async () => {
+    const { buildReport } = await import('./report')
+    const answers = Object.fromEntries([
+      ['openai:3', rec(3, 'openai', 'Estapar e a maior.')],
+      ['gemini:3', rec(3, 'gemini', 'Estapar tem muitas unidades.')],
+    ])
+    const r = buildReport({ company: 'Autovagas', profile, questions, engines, answers, technical: {}, contentPlan: [] })
+    const text = r.summary.join('\n')
+    expect(text).not.toMatch(/mais aparece|menos aparece/)
+    expect(text).toMatch(/Autovagas não apareceu em nenhum dos motores testados/)
+  })
+
+  it('a sintese e gerada a partir do MESMO trecho que o relatorio exibe', async () => {
+    const { buildBrandBlocks } = await import('./pipeline')
+    const { buildReport, brandExcerpt } = await import('./report')
+    const unknown = rec(1, 'openai', 'Não tenho informações sobre a Autovagas, pode ser uma plataforma de carros usados.')
+    const good = rec(2, 'openai', 'A Autovagas é uma operadora de estacionamentos que administra vagas em shoppings e prédios comerciais.')
+    const answers = { 'openai:1': unknown, 'openai:2': good }
+    const blocks = buildBrandBlocks(profile, questions, engines, answers)
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0]).toContain(brandExcerpt(good.text))
+    expect(blocks[0]).not.toContain('carros usados')
+    const r = buildReport({ company: 'Autovagas', profile, questions, engines, answers, technical: {}, contentPlan: [] })
+    const shown = r.brandView!.find((b) => b.key === 'client')!.engines[0]!.excerpt
+    expect(blocks[0]).toContain(shown)
+  })
+})

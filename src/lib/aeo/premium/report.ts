@@ -21,6 +21,18 @@ export interface BuildInput {
 // A IA admitindo que nao conhece a marca (ou resposta generica) e um achado.
 const UNKNOWN_RE = /n[aã]o (tenho|possuo|encontr|conhe[cç]|consegui|h[aá] (informa|dados|registro)|dispon)|sem informa[cç][oõ]es|n[aã]o foi poss[ií]vel (encontrar|localizar|verificar)|n[aã]o (est[aá] claro|sei)|falta de informa/i
 
+/** Resposta de motor que sera exibida (trecho) para uma marca; a sintese por LLM parte da MESMA resposta. */
+export function pickBrandAnswer<T extends { text: string }>(recs: T[]): T | undefined {
+  return recs.find((r) => !UNKNOWN_RE.test(r.text)) ?? recs[0]
+}
+
+export const BRAND_EXCERPT_MAX = 320
+
+export function brandExcerpt(text: string): string {
+  const best = text.replace(/\s+/g, ' ').trim()
+  return best.length > BRAND_EXCERPT_MAX ? best.slice(0, BRAND_EXCERPT_MAX).replace(/\s+\S*$/, '') + '...' : best
+}
+
 export const answerKey = (q: number, engine: string) => `${engine}:${q}`
 
 function sovRows(brands: BrandInfo[], recs: AnswerRecord[]): SovRow[] {
@@ -162,7 +174,11 @@ export function buildReport(input: BuildInput): ReportData {
       .filter((e) => e.valid > 0)
       .map((e) => ({ label: e.engine.label, pct: e.rows.find((r) => r.key === 'client')!.presencePct }))
       .sort((a, b) => b.pct - a.pct)
-    if (engRows.length >= 2) {
+    if (engRows.length >= 2 && engRows.every((e) => e.pct === 0)) {
+      summary.push(`A ${company} não apareceu em nenhum dos motores testados (${engRows.map((e) => e.label).join(', ')}).`)
+    } else if (engRows.length >= 2 && engRows.every((e) => e.pct === engRows[0]!.pct)) {
+      summary.push(`A presença da ${company} é a mesma em todos os motores testados (${engRows[0]!.pct}%).`)
+    } else if (engRows.length >= 2) {
       summary.push(`Onde você mais aparece: ${engRows[0]!.label} (${engRows[0]!.pct}%). Onde menos aparece: ${engRows[engRows.length - 1]!.label} (${engRows[engRows.length - 1]!.pct}%).`)
     }
     const answered = matrix.filter((m) => m.cells.client!.of > 0).length
@@ -191,8 +207,7 @@ export function buildReport(input: BuildInput): ReportData {
       const recs = Object.values(input.answers).filter((a) => ids.has(a.q) && a.engine === e.id && !a.error)
       if (!recs.length) return []
       const knows = !recs.every((r) => UNKNOWN_RE.test(r.text))
-      const best = (recs.find((r) => !UNKNOWN_RE.test(r.text)) ?? recs[0]!).text.replace(/\s+/g, ' ').trim()
-      const excerpt = best.length > 320 ? best.slice(0, 320).replace(/\s+\S*$/, '') + '...' : best
+      const excerpt = brandExcerpt(pickBrandAnswer(recs)!.text)
       const summary = input.brandSummaries?.[`${b.key}:${e.id}`] ?? ''
       return [{ engine: e.label, knows, summary, excerpt }]
     })
