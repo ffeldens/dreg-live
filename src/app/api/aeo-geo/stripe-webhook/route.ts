@@ -4,6 +4,7 @@ import { activateJob } from '@/lib/aeo/premium/activate'
 import { sendInternalAlert } from '@/lib/aeo/premium/email'
 import { getStore } from '@/lib/aeo/premium/store'
 import { getStripe } from '@/lib/aeo/premium/stripe'
+import { handleMonitorEvent, isMonitorEvent } from '@/lib/aeo/monitor/webhook'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -29,6 +30,16 @@ export async function POST(req: Request) {
   if ((keyLive && event.livemode !== true) || (keyTest && event.livemode === true)) {
     console.error(`[aeo-premium] webhook com livemode=${event.livemode} incompativel com a chave configurada (${keyLive ? 'live' : 'test'}); evento ${event.id} rejeitado.`)
     return NextResponse.json({ error: 'modo do evento incompatível' }, { status: 400 })
+  }
+  // Assinaturas do Monitor (checkout em mode subscription + eventos de assinatura/fatura) tem tratamento proprio.
+  // Nao depende da flag AEO_MONITOR_ENABLED: quem ja pagou nao pode ficar sem processamento se a flag for desligada.
+  if (isMonitorEvent(event)) {
+    try {
+      return NextResponse.json(await handleMonitorEvent(event))
+    } catch (err) {
+      console.error('[aeo-monitor] webhook Stripe falhou:', err)
+      return NextResponse.json({ error: 'erro interno' }, { status: 500 }) // Stripe reenvia
+    }
   }
   if (!HANDLED.has(event.type)) return NextResponse.json({ ok: true, ignored: event.type })
 

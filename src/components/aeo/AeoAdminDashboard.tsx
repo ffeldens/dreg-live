@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import type { Dashboard } from '@/lib/aeo/premium/dashboard'
+import type { Dashboard, MonitorDashboard } from '@/lib/aeo/premium/dashboard'
 
-type Data = Dashboard & { anthropicAdminKeyConfigured: boolean }
+type Data = Dashboard & { anthropicAdminKeyConfigured: boolean; monitor?: MonitorDashboard | null }
 interface Health {
   ok: boolean
   engines: { engine: string; model: string; configured: boolean; ok: boolean; ms?: number; error?: string }[]
@@ -15,7 +15,7 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 const usd = (v: number, d = 2) => `US$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d })}`
 const dt = (s: string) => new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const STATUS: Record<string, string> = { done: 'Concluído', failed: 'Falhou', processing: 'Processando', paid: 'Pago, na fila', pending_payment: 'Aguardando pagamento' }
-const ORIGIN: Record<string, string> = { stripe: 'Stripe', courtesy: 'Cortesia', unregistered: 'Origem não registrada', mixed: 'Misto' }
+const ORIGIN: Record<string, string> = { stripe: 'Stripe', courtesy: 'Cortesia', unregistered: 'Origem não registrada', monitor: 'Monitor', mixed: 'Misto' }
 const PROVIDERS: { id: string; label: string; href: string }[] = [
   { id: 'openai', label: 'OpenAI (ChatGPT)', href: 'https://platform.openai.com/usage' },
   { id: 'anthropic', label: 'Anthropic (Claude)', href: 'https://platform.claude.com' },
@@ -201,6 +201,54 @@ export function AeoAdminDashboard() {
             ))}
           </tbody>
         </table>
+      </Card>
+
+      <Card title="Monitor AEO/GEO (assinatura mensal)" note="MRR = assinaturas ativas x valor mensal. Assinatura com pagamento pendente não conta e não é re-medida até regularizar. Margem = MRR menos o custo de API das rodadas do Monitor nos últimos 30 dias (aproximação).">
+        {!data.monitor ? (
+          <p className="text-sm text-mute">Sem dados do Monitor. Rode a migration 0008 (aeo_monitor_subscriptions) no SQL Editor do Supabase.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+              <Stat label="Assinantes ativos" value={String(data.monitor.active)} sub={data.monitor.pastDue ? `${data.monitor.pastDue} com pagamento pendente` : undefined} />
+              <Stat label="MRR" value={brl(data.monitor.mrrCents / 100)} />
+              <Stat label="Custo de API (30 dias)" value={brl(data.monitor.cost30Brl)} sub={usd(data.monitor.cost30Usd)} />
+              <Stat label="Margem aprox." value={brl(data.monitor.marginBrl)} />
+              <Stat label="Cancelados" value={String(data.monitor.canceled)} />
+            </div>
+            <h3 className="mb-1 mt-4 text-xs font-bold uppercase text-mute">Próximas re-medições</h3>
+            {data.monitor.upcoming.length === 0 ? (
+              <p className="text-sm text-mute">Nenhuma assinatura ativa.</p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="text-mute"><tr><th className="py-1">Quando</th><th>Empresa</th><th>Site</th><th>E-mail</th></tr></thead>
+                <tbody>
+                  {data.monitor.upcoming.map((u) => (
+                    <tr key={u.id} className="border-t border-ink-line">
+                      <td className="py-1.5 pr-2 whitespace-nowrap">{dt(u.nextRunAt)}{u.scheduledEnd ? ' (cancelamento agendado)' : ''}</td>
+                      <td className="pr-2">{u.company}</td><td className="pr-2">{u.site}</td><td>{u.email}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {data.monitor.pastDueList.length > 0 && (
+              <p className="mt-3 text-xs text-brand-vivid">Pagamento pendente: {data.monitor.pastDueList.map((p) => `${p.company} (${p.email})`).join('; ')}</p>
+            )}
+            {data.monitor.canceledList.length > 0 && (
+              <>
+                <h3 className="mb-1 mt-4 text-xs font-bold uppercase text-mute">Cancelados</h3>
+                <table className="w-full text-left text-xs">
+                  <thead className="text-mute"><tr><th className="py-1">Cancelou em</th><th>Empresa</th><th>E-mail</th></tr></thead>
+                  <tbody>
+                    {data.monitor.canceledList.map((c) => (
+                      <tr key={c.id} className="border-t border-ink-line"><td className="py-1.5 pr-2 whitespace-nowrap">{c.canceledAt ? dt(c.canceledAt) : 'n/d'}</td><td className="pr-2">{c.company}</td><td>{c.email}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </>
+        )}
       </Card>
 
       <Card title="Custo por relatório (concluídos)">

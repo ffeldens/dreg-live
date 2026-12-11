@@ -2,6 +2,7 @@ import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { getSupabaseAdminClient } from '@/lib/supabase/admin'
 import type { StatRow } from './dashboard'
+import type { RoundRow } from '../monitor/types'
 import type { JobRow, NewJob } from './types'
 
 /**
@@ -27,6 +28,8 @@ export interface JobStore {
   statsRows(): Promise<StatRow[]>
   /** created_at dos leads free (aeo_leads) desde `sinceIso` + total historico. */
   leadStats(sinceIso: string): Promise<{ dates: string[]; total: number }>
+  /** Rodadas do Monitor de uma assinatura (jobs com payment_ref.subscription_id), da mais antiga a mais nova. */
+  listRounds(subscriptionId: string): Promise<RoundRow[]>
 }
 
 export const newToken = () => randomBytes(24).toString('hex')
@@ -139,6 +142,27 @@ class SupabaseStore implements JobStore {
     if (recent.error) throw new Error(recent.error.message)
     return { dates: (recent.data ?? []).map((r) => r.created_at as string), total: total.count ?? 0 }
   }
+  async listRounds(subscriptionId: string) {
+    const { data, error } = await this.db()
+      .from('aeo_premium_jobs')
+      .select(
+        'id,created_at,finished_at,status,report_token,generatedAt:report->>generatedAt,overall:report->overall,brands:report->brands,host:report->>host,company:report->>company',
+      )
+      .eq('payment_ref->>subscription_id', subscriptionId)
+      .order('created_at', { ascending: true })
+      .limit(120)
+    if (error) throw new Error(error.message)
+    return ((data ?? []) as unknown as Array<Record<string, unknown>>).map((r) => ({
+      jobId: r.id as string,
+      reportToken: r.report_token as string,
+      createdAt: r.created_at as string,
+      finishedAt: (r.finished_at as string | null) ?? null,
+      status: r.status as RoundRow['status'],
+      report: r.overall
+        ? ({ generatedAt: r.generatedAt, overall: r.overall, brands: r.brands ?? [], host: r.host, company: r.company } as RoundRow['report'])
+        : null,
+    }))
+  }
   async list(limit: number) {
     const { data, error } = await this.db()
       .from('aeo_premium_jobs')
@@ -218,6 +242,15 @@ class MemoryStore implements JobStore {
   }
   async leadStats() {
     return { dates: [], total: 0 }
+  }
+  async listRounds(subscriptionId: string) {
+    return [...mem().jobs.values()]
+      .filter((r) => (r.payment_ref as { subscription_id?: string } | null)?.subscription_id === subscriptionId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((r) => ({
+        jobId: r.id, reportToken: r.report_token, createdAt: r.created_at, finishedAt: r.finished_at, status: r.status,
+        report: r.report ? structuredClone({ generatedAt: r.report.generatedAt, overall: r.report.overall, brands: r.report.brands, host: r.report.host, company: r.report.company }) : null,
+      }))
   }
   async list(limit: number) {
     return [...mem().jobs.values()].slice(-limit).reverse().map((r) => structuredClone(r))

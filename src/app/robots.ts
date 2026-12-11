@@ -9,7 +9,7 @@ import { siteBase } from '@/lib/aeo/premium/config'
  * robos de treinamento nao sao nomeados.
  */
 const allow = ['/aeo-geo', '/llms.txt', '/sitemap.xml', '/_next/static/']
-const disallow = ['/', '/aeo-geo/r/', '/aeo-geo/premium/obrigado', '/api/']
+const disallow = ['/', '/aeo-geo/r/', '/aeo-geo/m/', '/aeo-geo/premium/obrigado', '/aeo-geo/monitor/obrigado', '/api/']
 
 export default function robots(): MetadataRoute.Robots {
   return {

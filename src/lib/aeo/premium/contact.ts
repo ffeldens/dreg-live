@@ -11,7 +11,7 @@ export const SALES_CLUB = {
   siteLabel: 'salesclub.com.br',
   email: 'contato@salesclub.com.br',
   cnpj: '42.839.048/0001-38',
-  address: 'Sales Village — R. Verbo Divino, 2001, 17º andar, Torre A, Chácara Santo Antônio, São Paulo/SP, CEP 04719-002',
+  address: 'Sales Village, R. Verbo Divino, 2001, 17º andar, Torre A, Chácara Santo Antônio, São Paulo/SP, CEP 04719-002',
   instagram: 'https://instagram.com/salesclub_oficial',
   linkedin: 'https://linkedin.com/company/salesclub-oficial',
   youtube: 'https://www.youtube.com/@salesclub_oficial',

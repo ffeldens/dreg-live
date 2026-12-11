@@ -5,7 +5,20 @@ import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
 
 type Status = 'idle' | 'sending' | 'redirecting' | 'queued' | 'error'
 
-export function PremiumForm({ price }: { price: string }) {
+interface FormProps {
+  price: string
+  /** Rota que recebe o pedido (padrao: relatorio avulso). */
+  endpoint?: string
+  /** Campo de codigo promocional (so o avulso tem). */
+  promo?: boolean
+  /** Sufixo do preco no botao, ex.: "/mês". */
+  priceSuffix?: string
+  lgpdText?: string
+  /** Texto do botao; substitui o padrao "Continuar para o pagamento". */
+  cta?: string
+}
+
+export function PremiumForm({ price, endpoint = '/api/aeo-premium/order', promo: showPromo = true, priceSuffix = '', cta, lgpdText = 'Autorizo o Sales Club a entrar em contato comigo sobre este relatório, conforme a LGPD.' }: FormProps) {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState<string | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
@@ -53,7 +66,7 @@ export function PremiumForm({ price }: { price: string }) {
       siteUrl: String(fd.get('siteUrl') ?? ''),
       competitors,
       pitch: String(fd.get('pitch') ?? ''),
-      promoCode: promo.trim() || undefined,
+      promoCode: showPromo ? promo.trim() || undefined : undefined,
       lgpd: fd.get('lgpd') === 'on',
       website: String(fd.get('website') ?? ''),
     }
@@ -75,7 +88,7 @@ export function PremiumForm({ price }: { price: string }) {
     setStatus('sending')
     setError(null)
     try {
-      const res = await fetch('/api/aeo-premium/order', {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -155,7 +168,7 @@ export function PremiumForm({ price }: { price: string }) {
         <p className="mt-1 text-xs text-mute">Em 1 frase. Ajuda a gerar perguntas mais fiéis ao seu mercado.</p>
       </div>
 
-      <div>
+      {showPromo && <div>
         <label className="field-label" htmlFor="promoCode">Código promocional (opcional)</label>
         <div className="flex gap-2">
           <input
@@ -169,7 +182,7 @@ export function PremiumForm({ price }: { price: string }) {
           </button>
         </div>
         {promoMsg && <p role="status" className={`mt-1 text-xs ${promoMsg.ok ? 'text-teal' : 'text-brand-vivid'}`}>{promoMsg.text}</p>}
-      </div>
+      </div>}
 
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label htmlFor="website">Website</label>
@@ -178,7 +191,7 @@ export function PremiumForm({ price }: { price: string }) {
 
       <label className="flex items-start gap-3 text-sm text-paper/90">
         <input type="checkbox" name="lgpd" className="mt-1 h-4 w-4 accent-[#AF0002]" disabled={sending} />
-        <span>Autorizo o Sales Club a entrar em contato comigo sobre este relatório, conforme a LGPD.</span>
+        <span>{lgpdText}</span>
       </label>
 
       <p className="text-xs text-mute">
@@ -188,7 +201,7 @@ export function PremiumForm({ price }: { price: string }) {
       {error && <p role="alert" className="text-sm text-brand-vivid">{error}</p>}
 
       <button type="submit" className="btn-primary" disabled={sending}>
-        {sending ? 'Preparando o pagamento...' : promoPrice === 'grátis' ? 'Gerar meu relatório grátis' : `Continuar para o pagamento (${promoPrice ?? price})`}
+        {sending ? 'Preparando o pagamento...' : promoPrice === 'grátis' ? 'Gerar meu relatório grátis' : cta ? cta : `Continuar para o pagamento (${promoPrice ?? price}${priceSuffix})`}
       </button>
     </form>
   )
