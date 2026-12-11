@@ -65,13 +65,14 @@ describe('deteccao de mencao no teaser', () => {
 })
 
 describe('runTeaser', () => {
+  const segLlm = async () => ({ segment: 'moda online' }) // nunca chamar LLM real nos testes
   const mine = site('cea.com.br', 'C&A | Moda feminina e masculina online', 'C&A')
   const rival = site('lojasrenner.com.br', 'Renner - Moda', 'Renner')
   const input = { company: 'Empresa X Ltda', mine, rival }
 
   it('conta mencoes por resposta (6 respostas) e marca curta funciona ponta a ponta', async () => {
     const ask = vi.fn(async (_m, q: string) => out(q.includes('referência') ? 'Veja C&A e Renner.' : 'Sugiro a Renner.'))
-    const r = await runTeaser(input, { ask })
+    const r = await runTeaser(input, { ask, segmentLlm: segLlm })
     expect(ask).toHaveBeenCalledTimes(6)
     expect(r!.total).toBe(6)
     expect(r!.mineCount).toBe(2)
@@ -86,14 +87,14 @@ describe('runTeaser', () => {
     delete process.env.OPENAI_API_KEY
     delete process.env.ANTHROPIC_API_KEY
     const ask = vi.fn(async () => out('x'))
-    expect(await runTeaser(input, { ask })).toBeNull()
+    expect(await runTeaser(input, { ask, segmentLlm: segLlm })).toBeNull()
     expect(ask).not.toHaveBeenCalled()
   })
 
   it('flag desligada: null sem chamar motor', async () => {
     process.env.AEO_FREE_TEASER = '0'
     const ask = vi.fn(async () => out('x'))
-    expect(await runTeaser(input, { ask })).toBeNull()
+    expect(await runTeaser(input, { ask, segmentLlm: segLlm })).toBeNull()
     expect(ask).not.toHaveBeenCalled()
   })
 
@@ -101,7 +102,7 @@ describe('runTeaser', () => {
     process.env.AEO_FREE_TEASER_TIMEOUT_MS = '50'
     const ask = vi.fn(() => new Promise<LlmOut>(() => {})) // nunca resolve
     const t0 = Date.now()
-    expect(await runTeaser(input, { ask })).toBeNull()
+    expect(await runTeaser(input, { ask, segmentLlm: segLlm })).toBeNull()
     expect(Date.now() - t0).toBeLessThan(1000)
   })
 
@@ -109,7 +110,7 @@ describe('runTeaser', () => {
     const ask = vi.fn(async () => {
       throw new Error('HTTP 500')
     })
-    expect(await runTeaser(input, { ask })).toBeNull()
+    expect(await runTeaser(input, { ask, segmentLlm: segLlm })).toBeNull()
   })
 
   it('amostra pequena demais (poucas respostas) sai sem secao', async () => {
@@ -118,15 +119,39 @@ describe('runTeaser', () => {
       if (n++ < 4) throw new Error('falha')
       return out('Renner')
     })
-    expect(await runTeaser(input, { ask })).toBeNull()
+    expect(await runTeaser(input, { ask, segmentLlm: segLlm })).toBeNull()
   })
 
-  it('sem segmento no title usa o LLM barato de categoria', async () => {
-    const segmentLlm = vi.fn(async () => ({ segment: 'varejo de moda online' }))
+  it('LLM de categoria e o caminho primario, mesmo com title aproveitavel', async () => {
+    const segmentLlm = vi.fn(async () => ({ segment: 'vinhos e espumantes' }))
     const ask = vi.fn(async () => out('Renner'))
-    const r = await runTeaser({ ...input, mine: site('cea.com.br', 'C&A', 'C&A') }, { ask, segmentLlm })
+    const r = await runTeaser({ ...input, mine: site('salton.com.br', 'Salton | Efervescência brasileira', 'Salton') }, { ask, segmentLlm })
     expect(segmentLlm).toHaveBeenCalledTimes(1)
-    expect(r!.segment).toBe('varejo de moda online')
+    expect(r!.segment).toBe('vinhos e espumantes')
+    expect(r!.questions[0]).toContain('vinhos e espumantes')
+  })
+
+  it('LLM falhou: cai na heuristica do title', async () => {
+    const segmentLlm = vi.fn(async () => {
+      throw new Error('HTTP 500')
+    })
+    const ask = vi.fn(async () => out('Renner'))
+    const r = await runTeaser({ ...input, mine: site('a.com.br', 'Acme | Consultoria de vendas B2B', 'Acme') }, { ask, segmentLlm })
+    expect(r!.segment).toBe('consultoria de vendas B2B')
+  })
+
+  it('LLM falhou e title nao serve: sem secao', async () => {
+    const segmentLlm = vi.fn(async () => ({ segment: null }))
+    expect(await runTeaser({ ...input, mine: site('a.com.br', 'Acme', 'Acme') }, { ask: vi.fn(async () => out('x')), segmentLlm })).toBeNull()
+  })
+
+  it('loga segmento, perguntas e trechos das respostas', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    await runTeaser(input, { ask: vi.fn(async () => out('Renner e C&A')), segmentLlm: async () => ({ segment: 'moda online' }) })
+    const line = String(log.mock.calls.find((c) => String(c[0]).includes('teaser'))?.[1] ?? log.mock.calls.at(-1)?.[1] ?? '')
+    expect(line).toContain('"segment":"moda online"')
+    expect(line).toContain('"questions"')
+    expect(line).toContain('"segmentSource":"llm"')
   })
 })
 
