@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { buildDashboard } from '@/lib/aeo/premium/dashboard'
 import { activateJob } from '@/lib/aeo/premium/activate'
 import { isAdmin } from '@/lib/aeo/premium/auth'
 import { sendPremiumReportEmail } from '@/lib/aeo/premium/email'
@@ -26,6 +27,15 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: engines.filter((e) => e.configured).every((e) => e.ok), engines, stripeConfigured: stripe })
   }
   const store = getStore()
+  // ?dashboard=1: agregados do painel /aeo-geo/admin em uma chamada (so leitura, sem custo de API).
+  if (url.searchParams.get('dashboard') === '1') {
+    const now = new Date()
+    const [rows, leads] = await Promise.all([store.statsRows(), store.leadStats(new Date(now.getTime() - 32 * 86_400_000).toISOString())])
+    return NextResponse.json({
+      ...buildDashboard(rows, leads.dates, now, leads.total),
+      anthropicAdminKeyConfigured: !!(process.env.ANTHROPIC_ADMIN_KEY || '').trim(),
+    }, { headers: { 'Cache-Control': 'no-store' } })
+  }
   if (id) {
     const j = await store.get(id)
     if (!j) return NextResponse.json({ error: 'job não encontrado' }, { status: 404 })

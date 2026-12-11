@@ -1,6 +1,7 @@
 import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { getSupabaseAdminClient } from '@/lib/supabase/admin'
+import type { StatRow } from './dashboard'
 import type { JobRow, NewJob } from './types'
 
 /**
@@ -22,6 +23,10 @@ export interface JobStore {
   list(limit: number): Promise<JobRow[]>
   /** Jobs de preco 0 (codigo gratuito) ja criados para este e-mail. */
   countFreeByEmail(email: string): Promise<number>
+  /** Todos os jobs em linhas enxutas (sem state/report), para o painel admin. */
+  statsRows(): Promise<StatRow[]>
+  /** created_at dos leads free (aeo_leads) desde `sinceIso` + total historico. */
+  leadStats(sinceIso: string): Promise<{ dates: string[]; total: number }>
 }
 
 export const newToken = () => randomBytes(24).toString('hex')
@@ -108,6 +113,32 @@ class SupabaseStore implements JobStore {
     if (error) throw new Error(error.message)
     return count ?? 0
   }
+  async statsRows() {
+    const out: StatRow[] = []
+    // PostgREST limita a resposta (1000 linhas): pagina ate acabar.
+    for (let from = 0; from < 20_000; from += 1000) {
+      const { data, error } = await this.db()
+        .from('aeo_premium_jobs')
+        .select(
+          'id,created_at,updated_at,status,stage,company,site_url,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,paid_at,finished_at,report_token,pricing:state->pricing',
+        )
+        .order('created_at', { ascending: true })
+        .range(from, from + 999)
+      if (error) throw new Error(error.message)
+      out.push(...((data ?? []) as unknown as StatRow[]))
+      if (!data || data.length < 1000) break
+    }
+    return out
+  }
+  async leadStats(sinceIso: string) {
+    const db = this.db()
+    const [recent, total] = await Promise.all([
+      db.from('aeo_leads').select('created_at').gte('created_at', sinceIso).order('created_at', { ascending: false }).limit(5000),
+      db.from('aeo_leads').select('id', { count: 'exact', head: true }),
+    ])
+    if (recent.error) throw new Error(recent.error.message)
+    return { dates: (recent.data ?? []).map((r) => r.created_at as string), total: total.count ?? 0 }
+  }
   async list(limit: number) {
     const { data, error } = await this.db()
       .from('aeo_premium_jobs')
@@ -181,6 +212,12 @@ class MemoryStore implements JobStore {
   }
   async countFreeByEmail(email: string) {
     return [...mem().jobs.values()].filter((r) => r.email === email.toLowerCase() && r.state.pricing?.cents === 0).length
+  }
+  async statsRows() {
+    return [...mem().jobs.values()].map((r) => ({ ...structuredClone(r), pricing: r.state.pricing ?? null }) as unknown as StatRow)
+  }
+  async leadStats() {
+    return { dates: [], total: 0 }
   }
   async list(limit: number) {
     return [...mem().jobs.values()].slice(-limit).reverse().map((r) => structuredClone(r))
