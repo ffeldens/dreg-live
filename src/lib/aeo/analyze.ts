@@ -53,6 +53,8 @@ export interface HomeInfo {
   sameAsCount: number
   wordCount: number
   hasFaqSection: boolean
+  /** og:site_name da home (nome comercial declarado pelo proprio site) */
+  siteName?: string | null
 }
 
 export interface SiteAnalysis {
@@ -169,12 +171,16 @@ export function parseHome(html: string): HomeInfo {
   const title = titleMatch ? decodeEntities(titleMatch[1]!.replace(/\s+/g, ' ').trim()) : null
 
   let metaDescription: string | null = null
+  let siteName: string | null = null
   let noindex = false
   for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
     const name = (attr(tag, 'name') ?? '').toLowerCase()
     const content = attr(tag, 'content')
     if (name === 'description' && content !== null && metaDescription === null) {
       metaDescription = decodeEntities(content.trim())
+    }
+    if (siteName === null && (attr(tag, 'property') ?? '').toLowerCase() === 'og:site_name' && content?.trim()) {
+      siteName = decodeEntities(content.trim()).slice(0, 80)
     }
     if ((name === 'robots' || name === 'googlebot') && content && /noindex/i.test(content)) noindex = true
   }
@@ -227,6 +233,7 @@ export function parseHome(html: string): HomeInfo {
     sameAsCount: state.sameAs,
     wordCount,
     hasFaqSection,
+    siteName,
   }
 }
 

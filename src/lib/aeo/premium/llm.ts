@@ -283,9 +283,16 @@ export interface AskCtx {
   brandLabels: string[]
 }
 
-export async function askEngine(meta: EngineMeta, question: string, ctx: AskCtx, signal: AbortSignal): Promise<LlmOut> {
+export async function askEngine(
+  meta: EngineMeta,
+  question: string,
+  ctx: AskCtx,
+  signal: AbortSignal,
+  /** sobrescritas opcionais (ex.: teaser do relatorio free usa resposta curta) */
+  over?: { system?: string; maxTokens?: number },
+): Promise<LlmOut> {
   if (mock()) return mockAnswer(meta, question, ctx)
-  const o: CallOpts = { system: ENGINE_SYSTEM, user: question, maxTokens: ENGINE_MAX_TOKENS, signal }
+  const o: CallOpts = { system: over?.system ?? ENGINE_SYSTEM, user: question, maxTokens: over?.maxTokens ?? ENGINE_MAX_TOKENS, signal }
   switch (meta.id) {
     case 'chatgpt': return callOpenAI(meta.model, o, meta.search)
     case 'perplexity': return callPerplexity(meta.model, o)
