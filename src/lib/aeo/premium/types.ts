@@ -34,6 +34,8 @@ export interface BuyerQuestion {
 export interface Mention {
   mentioned: boolean
   cited: boolean
+  /** ordem de citacao no texto entre as marcas do painel (1 = 1a marca citada). Ausente em jobs antigos e quando so houve citacao por link. */
+  rank?: number
 }
 
 export interface AnswerRecord {
@@ -128,6 +130,19 @@ export interface SovRow {
   sharePct: number
 }
 
+/** Em que ordem a marca aparece no texto das respostas em que e citada (so respostas de comprador). */
+export interface PositionRow {
+  key: BrandKey
+  label: string
+  host: string
+  /** respostas em que a marca aparece no texto e a ordem foi medida */
+  appearances: number
+  /** posicao media (1 = primeira marca citada) */
+  avgRank: number
+  /** % das aparicoes por posicao: [1a, 2a, 3a, 4a...] */
+  dist: number[]
+}
+
 export interface EngineSov {
   engine: EngineMeta
   valid: number
@@ -205,4 +220,6 @@ export interface ReportData {
   brands: { key: BrandKey; label: string; host: string }[]
   /** "O que as IAs dizem sobre as marcas" (perguntas diretas). Ausente em relatorios antigos. */
   brandView?: BrandView[]
+  /** Ordem de citacao por marca. Ausente em relatorios antigos (jobs sem `rank` nas respostas). */
+  position?: PositionRow[]
 }

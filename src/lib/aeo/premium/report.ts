@@ -2,7 +2,7 @@ import { excerptAround } from './brands'
 import { topOpportunities, trainingPolicy, type SiteReport } from '../scoring'
 import type {
   ActionItem, AnswerRecord, BrandInfo, BrandView, BrandKey, BuyerQuestion, EngineMeta, EngineSov, Highlight,
-  MatrixRow, Profile, ReportData, SovRow, TechRow,
+  MatrixRow, PositionRow, Profile, ReportData, SovRow, TechRow,
 } from './types'
 
 export interface BuildInput {
@@ -50,6 +50,24 @@ function sovRows(brands: BrandInfo[], recs: AnswerRecord[]): SovRow[] {
   }))
 }
 
+/**
+ * Ordem de citacao por marca: so conta respostas em que a marca aparece no texto com `rank` medido.
+ * Retorna undefined quando nenhuma resposta tem rank (job antigo ou ninguem citado no texto): a secao some.
+ */
+export function positionRows(brands: BrandInfo[], recs: AnswerRecord[]): PositionRow[] | undefined {
+  const rows: PositionRow[] = []
+  for (const b of brands) {
+    const ranks = recs.map((r) => r.mentions[b.key]?.rank).filter((x): x is number => typeof x === 'number' && x >= 1)
+    if (!ranks.length) continue
+    const dist = Array.from({ length: brands.length }, (_, i) => Math.round((ranks.filter((x) => x === i + 1).length / ranks.length) * 100))
+    rows.push({
+      key: b.key, label: b.label, host: b.host, appearances: ranks.length, dist,
+      avgRank: Math.round((ranks.reduce((a, c) => a + c, 0) / ranks.length) * 10) / 10,
+    })
+  }
+  return rows.length ? rows : undefined
+}
+
 export function fallbackContentPlan(gapQuestions: string[]): ActionItem[] {
   const items: ActionItem[] = gapQuestions.slice(0, 5).map((q) => ({
     title: `Publicar uma resposta direta para: "${q}"`,
@@ -79,6 +97,7 @@ export function buildReport(input: BuildInput): ReportData {
   const failed = all.length - valid.length
 
   const overall = sovRows(brands, valid)
+  const position = positionRows(brands, valid)
   const perEngine: EngineSov[] = engines.map((e) => {
     const recs = all.filter((a) => a.engine === e.id)
     const ok = recs.filter((a) => !a.error)
@@ -234,5 +253,6 @@ export function buildReport(input: BuildInput): ReportData {
     contentPlan,
     brands: brands.map((b) => ({ key: b.key, label: b.label, host: b.host })),
     brandView,
+    ...(position ? { position } : {}),
   }
 }
