@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
 import { captureUtm, readUtm } from '@/lib/aeo/utm-client'
 import { trackMeta } from '@/lib/aeo/meta-pixel'
+import { getBrand, lgpdText } from '@/lib/aeo/brand'
 
 type Status = 'idle' | 'sending' | 'done' | 'error'
 
@@ -81,7 +82,7 @@ export function AeoForm({ premium = false, embedded = false }: { premium?: boole
         <h2 className="mb-1 text-xl font-bold text-paper-pure">Descubra se o seu site está pronto para as IAs</h2>
       ) : (
         <>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-brand-vivid">Sales Club</p>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-brand-vivid">{getBrand().name}</p>
           <h1 className="mb-1 text-xl font-bold text-paper">Seu site é visto pelas IAs?</h1>
         </>
       )}
@@ -121,8 +122,8 @@ export function AeoForm({ premium = false, embedded = false }: { premium?: boole
         </div>
 
         <label className="flex items-start gap-3 text-sm text-paper/90">
-          <input type="checkbox" name="lgpd" className="mt-1 h-4 w-4 accent-[#AF0002]" disabled={sending} />
-          <span>Autorizo o Sales Club a entrar em contato comigo sobre este relatório, conforme a LGPD.</span>
+          <input type="checkbox" name="lgpd" className="mt-1 h-4 w-4 accent-brand" disabled={sending} />
+          <span>{lgpdText('este relatório')}</span>
         </label>
 
         {error && (

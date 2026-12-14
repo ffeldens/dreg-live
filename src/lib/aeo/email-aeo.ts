@@ -1,7 +1,7 @@
 import 'server-only'
 import { Resend } from 'resend'
-import { FULL_DIAGNOSIS_URL } from '../diagnosis-copy'
-import { premiumEnabled } from './premium/config'
+import { getBrand, logoImgHtml, pal } from './brand'
+import { premiumEnabled, siteBase } from './premium/config'
 import {
   competitorAdvantages,
   topOpportunities,
@@ -104,39 +104,45 @@ export function buildExecutiveSummary(company: string, mine: SiteReport, rival: 
   return out
 }
 
-const PREMIUM_URL = `${(process.env.NEXT_PUBLIC_SITE_URL || 'https://diagnostico.mudacao.com.br').replace(/\/$/, '')}/aeo-geo/premium`
+const premiumUrl = () => `${siteBase()}/aeo-geo/premium`
 
 export function buildAeoSubject(mine: SiteReport): string {
   return `Avaliação técnica preliminar de AEO e GEO: ${mine.analysis.host}`
 }
 
+/** Bloco discreto "solucao X + Y" no fim do e-mail (vazio no Sales Club). */
+function partnershipHtml(): string {
+  const t = getBrand().partnership
+  return t ? `\n              <p style="color:${pal.mute};font-size:11px;line-height:1.5;text-align:center;margin:16px 0 0;">${esc(t)}</p>` : ''
+}
+
 const fmt = (n: number | null) => (n === null ? 'n/d' : String(n))
 
 function mark(pass: boolean | null): string {
-  if (pass === true) return '<span style="color:#6AD1D2;font-weight:bold;">✓</span>'
-  if (pass === false) return '<span style="color:#FA0100;font-weight:bold;">✗</span>'
-  return '<span style="color:#54595F;font-size:11px;">não avaliado</span>'
+  if (pass === true) return `<span style="color:${pal.teal};font-weight:bold;">✓</span>`
+  if (pass === false) return `<span style="color:${pal.vivid};font-weight:bold;">✗</span>`
+  return `<span style="color:${pal.mute};font-size:11px;">não avaliado</span>`
 }
 
 function scoreBox(label: string, host: string, aeo: number | null, geo: number | null, accent: string): string {
   return `
     <td width="50%" valign="top" style="padding:0 6px;">
-      <div style="background:#0C0C0C;border:1px solid #1F2124;border-radius:12px;padding:16px;text-align:center;">
-        <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#54595F;">${label}</div>
-        <div style="font-size:13px;color:#FAFAFA;margin:2px 0 12px;word-break:break-all;">${esc(host)}</div>
-        <div style="font-size:11px;color:#54595F;">AEO</div>
+      <div style="background:${pal.ink};border:1px solid ${pal.line};border-radius:12px;padding:16px;text-align:center;">
+        <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${pal.mute};">${label}</div>
+        <div style="font-size:13px;color:${pal.paper};margin:2px 0 12px;word-break:break-all;">${esc(host)}</div>
+        <div style="font-size:11px;color:${pal.mute};">AEO</div>
         <div style="font-size:34px;font-weight:800;color:${accent};line-height:1.1;">${fmt(aeo)}</div>
-        <div style="font-size:11px;color:#54595F;margin-top:8px;">GEO</div>
+        <div style="font-size:11px;color:${pal.mute};margin-top:8px;">GEO</div>
         <div style="font-size:34px;font-weight:800;color:${accent};line-height:1.1;">${fmt(geo)}</div>
       </div>
     </td>`
 }
 
 function trainingCell(blocked: boolean | null): string {
-  if (blocked === null) return '<span style="color:#54595F;font-size:11px;">não avaliado</span>'
+  if (blocked === null) return `<span style="color:${pal.mute};font-size:11px;">não avaliado</span>`
   return blocked
-    ? '<span style="color:#FAFAFA;font-size:12px;">bloqueia</span>'
-    : '<span style="color:#FAFAFA;font-size:12px;">permite</span>'
+    ? `<span style="color:${pal.paper};font-size:12px;">bloqueia</span>`
+    : `<span style="color:${pal.paper};font-size:12px;">permite</span>`
 }
 
 const TRAINING_EXPLAIN =
@@ -149,19 +155,19 @@ export function trainingHtml(mine: SiteReport, rival: SiteReport): string {
     .map(
       (t, i) => `
       <tr>
-        <td style="padding:6px;border-bottom:1px solid #1F2124;font-size:13px;color:#FAFAFA;">${esc(t.bot)}</td>
-        <td align="center" style="padding:6px;border-bottom:1px solid #1F2124;width:90px;">${trainingCell(t.blocked)}</td>
-        <td align="center" style="padding:6px;border-bottom:1px solid #1F2124;width:90px;">${trainingCell(b[i]!.blocked)}</td>
+        <td style="padding:6px;border-bottom:1px solid ${pal.line};font-size:13px;color:${pal.paper};">${esc(t.bot)}</td>
+        <td align="center" style="padding:6px;border-bottom:1px solid ${pal.line};width:90px;">${trainingCell(t.blocked)}</td>
+        <td align="center" style="padding:6px;border-bottom:1px solid ${pal.line};width:90px;">${trainingCell(b[i]!.blocked)}</td>
       </tr>`,
     )
     .join('')
-  return `<h2 style="color:#FFFFFF;font-size:17px;margin:0 0 8px;">Política de treinamento de IA</h2>
-              <p style="color:#FAFAFA;font-size:13px;line-height:1.6;margin:0 0 10px;">${esc(TRAINING_EXPLAIN)}</p>
+  return `<h2 style="color:${pal.pure};font-size:17px;margin:0 0 8px;">Política de treinamento de IA</h2>
+              <p style="color:${pal.paper};font-size:13px;line-height:1.6;margin:0 0 10px;">${esc(TRAINING_EXPLAIN)}</p>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
                 <tr>
-                  <td style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Robô de treinamento</td>
-                  <td align="center" style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Você</td>
-                  <td align="center" style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Concorrente</td>
+                  <td style="padding:6px;font-size:11px;color:${pal.mute};text-transform:uppercase;">Robô de treinamento</td>
+                  <td align="center" style="padding:6px;font-size:11px;color:${pal.mute};text-transform:uppercase;">Você</td>
+                  <td align="center" style="padding:6px;font-size:11px;color:${pal.mute};text-transform:uppercase;">Concorrente</td>
                 </tr>
                 ${rows}
               </table>`
@@ -178,14 +184,14 @@ export function teaserHtml(t: TeaserResult | null | undefined): string {
   if (!t) return ''
   const c = teaserCopy(t)
   const cta = premiumEnabled()
-    ? `<a href="${PREMIUM_URL}" style="display:inline-block;background:#AF0002;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:13px;padding:9px 18px;border-radius:8px;">Ver o relatório completo</a>`
+    ? `<a href="${premiumUrl()}" style="display:inline-block;background:${pal.brand};color:${pal.pure};text-decoration:none;font-weight:bold;font-size:13px;padding:9px 18px;border-radius:8px;">Ver o relatório completo</a>`
     : ''
-  return `<div style="background:#0C0C0C;border:1px solid #1F2124;border-radius:12px;padding:18px 20px;margin:0 0 24px;">
-                <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6AD1D2;font-weight:bold;margin-bottom:6px;">Teaser</div>
-                <h2 style="color:#FFFFFF;font-size:17px;margin:0 0 10px;">Sua marca nas respostas das IAs</h2>
-                <p style="color:#FAFAFA;font-size:14px;line-height:1.6;margin:0 0 8px;">${esc(c.headline)}</p>
-                ${c.example ? `<p style="color:#FAFAFA;font-size:13px;line-height:1.6;margin:0 0 8px;">${esc(c.example)}</p>` : ''}
-                <p style="color:#54595F;font-size:12px;line-height:1.5;margin:0 0 ${cta ? '12px' : '0'};">${esc(c.disclaimer)}</p>
+  return `<div style="background:${pal.ink};border:1px solid ${pal.line};border-radius:12px;padding:18px 20px;margin:0 0 24px;">
+                <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${pal.teal};font-weight:bold;margin-bottom:6px;">Teaser</div>
+                <h2 style="color:${pal.pure};font-size:17px;margin:0 0 10px;">Sua marca nas respostas das IAs</h2>
+                <p style="color:${pal.paper};font-size:14px;line-height:1.6;margin:0 0 8px;">${esc(c.headline)}</p>
+                ${c.example ? `<p style="color:${pal.paper};font-size:13px;line-height:1.6;margin:0 0 8px;">${esc(c.example)}</p>` : ''}
+                <p style="color:${pal.mute};font-size:12px;line-height:1.5;margin:0 0 ${cta ? '12px' : '0'};">${esc(c.disclaimer)}</p>
                 ${cta}
               </div>`
 }
@@ -193,16 +199,16 @@ export function teaserHtml(t: TeaserResult | null | undefined): string {
 export function teaserText(t: TeaserResult | null | undefined): string[] {
   if (!t) return []
   const c = teaserCopy(t)
-  return ['TEASER: SUA MARCA NAS RESPOSTAS DAS IAS', c.headline, ...(c.example ? [c.example] : []), c.disclaimer, ...(premiumEnabled() ? [`Relatório completo: ${PREMIUM_URL}`] : []), '']
+  return ['TEASER: SUA MARCA NAS RESPOSTAS DAS IAS', c.headline, ...(c.example ? [c.example] : []), c.disclaimer, ...(premiumEnabled() ? [`Relatório completo: ${premiumUrl()}`] : []), '']
 }
 
 export function buildAeoHtml({ name, company, mine, rival, teaser }: AeoEmailInput): string {
   const summary = buildExecutiveSummary(company, mine, rival)
   const premiumBlock = premiumEnabled()
-    ? `<div style="border:1px solid #AF0002;border-radius:12px;padding:16px 18px;margin:0 0 20px;text-align:center;">
-                <div style="color:#FFFFFF;font-size:15px;font-weight:bold;margin-bottom:6px;">Esta nota mede a prontidão técnica do site. E o que as IAs realmente respondem?</div>
-                <div style="color:#FAFAFA;font-size:13px;line-height:1.5;margin-bottom:12px;">O relatório Premium consulta ChatGPT, Perplexity, Claude e Gemini com perguntas reais de comprador e mostra quem aparece no seu lugar.</div>
-                <a href="${PREMIUM_URL}" style="display:inline-block;background:#AF0002;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:13px;padding:10px 20px;border-radius:8px;">Conhecer o relatório Premium</a>
+    ? `<div style="border:1px solid ${pal.brand};border-radius:12px;padding:16px 18px;margin:0 0 20px;text-align:center;">
+                <div style="color:${pal.pure};font-size:15px;font-weight:bold;margin-bottom:6px;">Esta nota mede a prontidão técnica do site. E o que as IAs realmente respondem?</div>
+                <div style="color:${pal.paper};font-size:13px;line-height:1.5;margin-bottom:12px;">O relatório Premium consulta ChatGPT, Perplexity, Claude e Gemini com perguntas reais de comprador e mostra quem aparece no seu lugar.</div>
+                <a href="${premiumUrl()}" style="display:inline-block;background:${pal.brand};color:${pal.pure};text-decoration:none;font-weight:bold;font-size:13px;padding:10px 20px;border-radius:8px;">Conhecer o relatório Premium</a>
               </div>`
     : ''
   const rows = mine.checks
@@ -210,92 +216,92 @@ export function buildAeoHtml({ name, company, mine, rival, teaser }: AeoEmailInp
       const r = rival.checks[i]!
       return `
       <tr>
-        <td style="padding:8px 6px;border-bottom:1px solid #1F2124;font-size:13px;color:#FAFAFA;">${esc(c.label)}</td>
-        <td align="center" style="padding:8px 6px;border-bottom:1px solid #1F2124;width:70px;">${mark(c.pass)}</td>
-        <td align="center" style="padding:8px 6px;border-bottom:1px solid #1F2124;width:70px;">${mark(r.pass)}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid ${pal.line};font-size:13px;color:${pal.paper};">${esc(c.label)}</td>
+        <td align="center" style="padding:8px 6px;border-bottom:1px solid ${pal.line};width:70px;">${mark(c.pass)}</td>
+        <td align="center" style="padding:8px 6px;border-bottom:1px solid ${pal.line};width:70px;">${mark(r.pass)}</td>
       </tr>`
     })
     .join('')
 
   const adv = competitorAdvantages(mine, rival)
   const advHtml = adv.length
-    ? `<ul style="color:#FAFAFA;font-size:14px;line-height:1.6;padding-left:20px;margin:0 0 24px;">${adv
+    ? `<ul style="color:${pal.paper};font-size:14px;line-height:1.6;padding-left:20px;margin:0 0 24px;">${adv
         .map((c) => `<li style="margin-bottom:4px;">${esc(c.label)}</li>`)
         .join('')}</ul>`
-    : `<p style="color:#FAFAFA;font-size:14px;line-height:1.6;margin:0 0 24px;">Nos itens que conseguimos avaliar, o concorrente não está na sua frente em nenhum ponto. Continue assim.</p>`
+    : `<p style="color:${pal.paper};font-size:14px;line-height:1.6;margin:0 0 24px;">Nos itens que conseguimos avaliar, o concorrente não está na sua frente em nenhum ponto. Continue assim.</p>`
 
   const opps = topOpportunities(mine, 5)
   const oppHtml = opps.length
-    ? `<ol style="color:#FAFAFA;font-size:14px;line-height:1.6;padding-left:20px;margin:0 0 24px;">${opps
+    ? `<ol style="color:${pal.paper};font-size:14px;line-height:1.6;padding-left:20px;margin:0 0 24px;">${opps
         .map((o) => `<li style="margin-bottom:8px;">${esc(o.tip)}</li>`)
         .join('')}</ol>`
-    : `<p style="color:#FAFAFA;font-size:14px;line-height:1.6;margin:0 0 24px;">Nenhuma falha encontrada nos itens avaliados.</p>`
+    : `<p style="color:${pal.paper};font-size:14px;line-height:1.6;margin:0 0 24px;">Nenhuma falha encontrada nos itens avaliados.</p>`
 
   const notEval = mine.analysis.reachable
     ? ''
-    : `<p style="color:#FFB4B4;font-size:13px;margin:0 0 16px;">Não foi possível acessar a home de ${esc(mine.analysis.host)}: itens dependentes dela aparecem como não avaliados.</p>`
+    : `<p style="color:${pal.warn};font-size:13px;margin:0 0 16px;">Não foi possível acessar a home de ${esc(mine.analysis.host)}: itens dependentes dela aparecem como não avaliados.</p>`
   const notEvalRival = rival.analysis.reachable
     ? ''
-    : `<p style="color:#FFB4B4;font-size:13px;margin:0 0 16px;">Não foi possível acessar a home de ${esc(rival.analysis.host)}: itens dependentes dela aparecem como não avaliados.</p>`
+    : `<p style="color:${pal.warn};font-size:13px;margin:0 0 16px;">Não foi possível acessar a home de ${esc(rival.analysis.host)}: itens dependentes dela aparecem como não avaliados.</p>`
 
   return `<!doctype html>
 <html lang="pt-BR">
-  <body style="margin:0;padding:0;background:#0C0C0C;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0C0C0C;padding:32px 0;">
+  <body style="margin:0;padding:0;background:${pal.ink};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${pal.ink};padding:32px 0;">
       <tr><td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background:#121316;border-radius:12px;overflow:hidden;font-family:Arial,sans-serif;max-width:100%;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background:${pal.card};border-radius:12px;overflow:hidden;font-family:Arial,sans-serif;max-width:100%;">
           <tr>
-            <td style="background:#AF0002;padding:20px 28px;">
-              <span style="color:#FAFAFA;font-size:13px;letter-spacing:1px;text-transform:uppercase;">Sales Club</span>
-              <h1 style="color:#FFFFFF;font-size:20px;margin:6px 0 0;">Avaliação técnica preliminar de AEO e GEO</h1>
+            <td style="background:${pal.brand};padding:20px 28px;">
+              ${logoImgHtml(siteBase()) || `<span style="color:${pal.paper};font-size:13px;letter-spacing:1px;text-transform:uppercase;">${getBrand().name}</span>`}
+              <h1 style="color:${pal.pure};font-size:20px;margin:6px 0 0;">Avaliação técnica preliminar de AEO e GEO</h1>
             </td>
           </tr>
           <tr>
             <td style="padding:28px;">
-              <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 4px;">Olá, ${esc(name)}!</p>
-              <p style="color:#FAFAFA;font-size:15px;line-height:1.5;margin:0 0 20px;">Veja como o site da ${esc(company)} se compara ao do concorrente na leitura por mecanismos de resposta (AEO) e por IAs generativas (GEO). Avaliação técnica preliminar (0 a 100): mede a prontidão técnica do site, não a posição medida nas respostas das IAs.</p>
+              <p style="color:${pal.paper};font-size:15px;line-height:1.5;margin:0 0 4px;">Olá, ${esc(name)}!</p>
+              <p style="color:${pal.paper};font-size:15px;line-height:1.5;margin:0 0 20px;">Veja como o site da ${esc(company)} se compara ao do concorrente na leitura por mecanismos de resposta (AEO) e por IAs generativas (GEO). Avaliação técnica preliminar (0 a 100): mede a prontidão técnica do site, não a posição medida nas respostas das IAs.</p>
 
-              <div style="background:#350001;border:1px solid #AF0002;border-left:4px solid #FA0100;border-radius:12px;padding:18px 20px;margin:0 0 24px;">
-                <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#FA0100;font-weight:bold;margin-bottom:6px;">O essencial em 30 segundos</div>
-                <h2 style="color:#FFFFFF;font-size:17px;margin:0 0 10px;">Resumo para o decisor</h2>
-                ${summary.map((t) => `<p style="color:#FAFAFA;font-size:14px;line-height:1.6;margin:0 0 8px;">${esc(t)}</p>`).join('')}
+              <div style="background:${pal.wine};border:1px solid ${pal.brand};border-left:4px solid ${pal.vivid};border-radius:12px;padding:18px 20px;margin:0 0 24px;">
+                <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${pal.vivid};font-weight:bold;margin-bottom:6px;">O essencial em 30 segundos</div>
+                <h2 style="color:${pal.pure};font-size:17px;margin:0 0 10px;">Resumo para o decisor</h2>
+                ${summary.map((t) => `<p style="color:${pal.paper};font-size:14px;line-height:1.6;margin:0 0 8px;">${esc(t)}</p>`).join('')}
               </div>
 
               ${teaserHtml(teaser)}
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;"><tr>
-                ${scoreBox('Seu site', mine.analysis.host, mine.scores.AEO, mine.scores.GEO, '#FA0100')}
-                ${scoreBox('Concorrente', rival.analysis.host, rival.scores.AEO, rival.scores.GEO, '#6AD1D2')}
+                ${scoreBox('Seu site', mine.analysis.host, mine.scores.AEO, mine.scores.GEO, pal.vivid)}
+                ${scoreBox('Concorrente', rival.analysis.host, rival.scores.AEO, rival.scores.GEO, pal.teal)}
               </tr></table>
               ${notEval}${notEvalRival}
 
-              <h2 style="color:#FFFFFF;font-size:17px;margin:0 0 8px;">Onde o concorrente está na sua frente</h2>
+              <h2 style="color:${pal.pure};font-size:17px;margin:0 0 8px;">Onde o concorrente está na sua frente</h2>
               ${advHtml}
 
-              <h2 style="color:#FFFFFF;font-size:17px;margin:0 0 8px;">Top oportunidades para o seu site</h2>
+              <h2 style="color:${pal.pure};font-size:17px;margin:0 0 8px;">Top oportunidades para o seu site</h2>
               ${oppHtml}
 
-              <h2 style="color:#FFFFFF;font-size:17px;margin:0 0 8px;">Comparativo check a check</h2>
+              <h2 style="color:${pal.pure};font-size:17px;margin:0 0 8px;">Comparativo check a check</h2>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
                 <tr>
-                  <td style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Verificação</td>
-                  <td align="center" style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Você</td>
-                  <td align="center" style="padding:6px;font-size:11px;color:#54595F;text-transform:uppercase;">Concorrente</td>
+                  <td style="padding:6px;font-size:11px;color:${pal.mute};text-transform:uppercase;">Verificação</td>
+                  <td align="center" style="padding:6px;font-size:11px;color:${pal.mute};text-transform:uppercase;">Você</td>
+                  <td align="center" style="padding:6px;font-size:11px;color:${pal.mute};text-transform:uppercase;">Concorrente</td>
                 </tr>
                 ${rows}
               </table>
 
               ${trainingHtml(mine, rival)}
 
-              <p style="color:#54595F;font-size:12px;line-height:1.5;margin:0 0 20px;">Avaliação preliminar e automatizada, baseada em leituras públicas da home, do robots.txt, do sitemap e do llms.txt. Ela não substitui uma auditoria completa e pode não captar regras aplicadas por firewall ou conteúdo carregado só por JavaScript. Pesos: AEO (title 10, meta 10, canonical 5, noindex 10, H1 5, JSON-LD 15, FAQ 15, schema de oferta 10, sitemap 10, HTTPS 5, www 5) e GEO (robôs de busca de IA 45, llms.txt 15, Organization 12, sameAs 8, WebSite 4, texto acessível 10, noindex 6). Itens não avaliados ficam fora do cálculo.</p>
+              <p style="color:${pal.mute};font-size:12px;line-height:1.5;margin:0 0 20px;">Avaliação preliminar e automatizada, baseada em leituras públicas da home, do robots.txt, do sitemap e do llms.txt. Ela não substitui uma auditoria completa e pode não captar regras aplicadas por firewall ou conteúdo carregado só por JavaScript. Pesos: AEO (title 10, meta 10, canonical 5, noindex 10, H1 5, JSON-LD 15, FAQ 15, schema de oferta 10, sitemap 10, HTTPS 5, www 5) e GEO (robôs de busca de IA 45, llms.txt 15, Organization 12, sameAs 8, WebSite 4, texto acessível 10, noindex 6). Itens não avaliados ficam fora do cálculo.</p>
 
               ${premiumBlock}
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
                 <td align="center">
-                  <a href="${FULL_DIAGNOSIS_URL}" style="color:#FAFAFA;font-size:13px;text-decoration:underline;">Quer ir além? Conheça o diagnóstico comercial completo do Sales Club</a>
+                  <a href="${getBrand().diagnosticUrl}" style="color:${pal.paper};font-size:13px;text-decoration:underline;">Quer ir além? Conheça o diagnóstico comercial completo do ${getBrand().upsellOwner}</a>
                 </td>
-              </tr></table>
+              </tr></table>${partnershipHtml()}
             </td>
           </tr>
         </table>
@@ -328,8 +334,9 @@ export function buildAeoText({ name, company, mine, rival, teaser }: AeoEmailInp
     ...trainingText(mine, rival),
     '',
     'Avaliação preliminar e automatizada; não substitui uma auditoria completa.',
-    ...(premiumEnabled() ? [`Relatório Premium (o que as IAs realmente respondem sobre sua empresa): ${PREMIUM_URL}`] : []),
-    `Diagnóstico comercial completo: ${FULL_DIAGNOSIS_URL}`,
+    ...(premiumEnabled() ? [`Relatório Premium (o que as IAs realmente respondem sobre sua empresa): ${premiumUrl()}`] : []),
+    `Diagnóstico comercial completo: ${getBrand().diagnosticUrl}`,
+    ...(getBrand().partnership ? ['', getBrand().partnership!] : []),
   ].join('\n')
 }
 
@@ -342,14 +349,14 @@ function getClient(): Resend {
   return client
 }
 
-export const REPORT_CC = 'felipe@feldens.com'
+export const REPORT_CC = getBrand().reportCc
 
 export async function sendAeoEmail(
   to: string,
   input: AeoEmailInput,
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
   try {
-    const from = (process.env.RESEND_FROM || '').trim() || 'Sales Club <diagnostico@mudacao.com.br>'
+    const from = (process.env.RESEND_FROM || '').trim() || getBrand().from
     const { data, error } = await getClient().emails.send({
       from,
       to,

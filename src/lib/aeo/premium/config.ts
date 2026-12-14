@@ -1,9 +1,10 @@
 import 'server-only'
+import { getBrand } from '../brand'
 
-export const REPORT_CC = 'felipe@feldens.com'
+export const REPORT_CC = getBrand().reportCc
 
 export function siteBase(): string {
-  return ((process.env.NEXT_PUBLIC_SITE_URL || '').trim() || 'https://diagnostico.mudacao.com.br').replace(/\/$/, '')
+  return ((process.env.NEXT_PUBLIC_SITE_URL || '').trim() || getBrand().defaultBase).replace(/\/$/, '')
 }
 
 export function reportUrl(token: string): string {
@@ -33,6 +34,13 @@ export const flag = (name: string, d: boolean): boolean => {
   if (v === undefined || v === '') return d
   return v === '1' || v.toLowerCase() === 'true'
 }
+
+/**
+ * Desliga os dois crons deste projeto (AEO_CRON_DISABLED=1). Dois projetos Vercel (dreg-live e veja-ia) compartilham o
+ * Supabase: se os dois rodassem o cron, cada um poderia pegar jobs do outro e mandar e-mail com a marca errada.
+ * Ate a F5 (coluna brand nos jobs), so o projeto dreg-live resgata jobs.
+ */
+export const cronDisabled = () => flag('AEO_CRON_DISABLED', false)
 
 /** Chave geral do premium: sem AEO_PREMIUM_ENABLED=1 os CTAs somem e a pagina mostra "em breve". */
 export const premiumEnabled = () => flag('AEO_PREMIUM_ENABLED', false)

@@ -1,11 +1,12 @@
+import { colorMap, pal } from '../brand'
 import type { RoundComparison, Crossing } from './compare'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const C = { card: '#121316', line: '#1F2124', mute: '#54595F', txt: '#FAFAFA', red: '#FA0100', dark: '#AF0002', teal: '#6AD1D2' }
+const C = colorMap({ card: 'card', line: 'line', mute: 'mute', txt: 'paper', red: 'vivid', dark: 'brand', teal: 'teal' })
 
 const p = (t: string, extra = '') => `<p style="color:${C.txt};font-size:14px;line-height:1.6;margin:0 0 8px;${extra}">${t}</p>`
 const btn = (href: string, label: string, bg: string) =>
-  `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;">${esc(label)}</a>`
+  `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:${pal.pure};text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;">${esc(label)}</a>`
 
 /** "subiu 5 pontos", "caiu 1 ponto", "estável". */
 export function deltaText(d: number | null): string {
@@ -31,12 +32,12 @@ export function alertBlock(company: string, overtakes: Crossing[], prevDate: str
   const items = overtakes
     .map(
       (o) => `<div style="margin:0 0 10px;">
-        <div style="font-size:15px;color:#FFFFFF;font-weight:bold;">${esc(alertTitle(company, o))}</div>
+        <div style="font-size:15px;color:${pal.pure};font-weight:bold;">${esc(alertTitle(company, o))}</div>
         <div style="font-size:13px;color:${C.txt};line-height:1.6;margin-top:2px;">${prevDate ? `Na medição de ${esc(prevDate)}, ` : 'Antes, '}a ${esc(company)} tinha ${o.prevClientSharePct}% das citações e ${esc(o.label)} tinha ${o.prevSharePct}%. Agora são ${o.clientSharePct}% contra ${o.sharePct}%.</div>
       </div>`,
     )
     .join('')
-  return `<div style="background:#350001;border:1px solid ${C.dark};border-left:4px solid ${C.red};border-radius:12px;padding:16px 18px;margin:0 0 16px;">
+  return `<div style="background:${pal.wine};border:1px solid ${C.dark};border-left:4px solid ${C.red};border-radius:12px;padding:16px 18px;margin:0 0 16px;">
     <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${C.red};font-weight:bold;margin-bottom:8px;">Alerta de ultrapassagem</div>
     ${items}
     <div style="font-size:13px;color:${C.txt};line-height:1.6;">Veja abaixo, na seção "Onde o concorrente aparece e você não", as perguntas em que ${overtakes.length > 1 ? 'eles aparecem' : 'ele aparece'} no seu lugar, e o plano de ação para recuperar a posição.</div>
@@ -47,7 +48,7 @@ function passedBlock(company: string, passed: Crossing[]): string {
   if (!passed.length) return ''
   const names = passed.map((o) => o.label).join(', ')
   return `<div style="border:1px solid ${C.line};border-left:4px solid ${C.teal};border-radius:12px;padding:12px 16px;margin:0 0 16px;">
-    ${p(`<b style="color:#FFFFFF;">Boa notícia:</b> a ${esc(company)} passou ${passed.length > 1 ? 'os concorrentes' : 'o concorrente'} ${esc(names)} nas respostas das IAs neste mês.`, 'margin:0;')}
+    ${p(`<b style="color:${pal.pure};">Boa notícia:</b> a ${esc(company)} passou ${passed.length > 1 ? 'os concorrentes' : 'o concorrente'} ${esc(names)} nas respostas das IAs neste mês.`, 'margin:0;')}
   </div>`
 }
 

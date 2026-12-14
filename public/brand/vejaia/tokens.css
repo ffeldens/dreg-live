@@ -1,0 +1,11 @@
+/* Veja-IA • tokens v0.1 */
+:root {
+  --veja-noite: #141329;
+  --veja-violeta: #6338DF;
+  --veja-lima: #CCF882;
+  --veja-nevoa: #F4F1FC;
+  --veja-apoio: #56536D;
+  --veja-branco: #FFFFFF;
+  --veja-font-display: "Space Grotesk", system-ui, sans-serif;
+  --veja-font-ui: "Inter", system-ui, sans-serif;
+}

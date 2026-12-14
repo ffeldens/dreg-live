@@ -1,5 +1,6 @@
 import { after, NextResponse } from 'next/server'
 import { isCron } from '@/lib/aeo/premium/auth'
+import { cronDisabled } from '@/lib/aeo/premium/config'
 import { kick } from '@/lib/aeo/premium/kick'
 import { processJob } from '@/lib/aeo/premium/pipeline'
 import { getStore } from '@/lib/aeo/premium/store'
@@ -14,6 +15,7 @@ export const maxDuration = 60
  */
 export async function GET(req: Request) {
   if (!isCron(req)) return NextResponse.json({ error: 'não autorizado' }, { status: 401 })
+  if (cronDisabled()) return NextResponse.json({ disabled: true })
   const id = await getStore().nextRunnableId()
   if (!id) return NextResponse.json({ idle: true })
   const ok = await kick(id)

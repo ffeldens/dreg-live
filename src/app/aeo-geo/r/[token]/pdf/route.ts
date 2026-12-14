@@ -1,3 +1,4 @@
+import { getBrand } from '@/lib/aeo/brand'
 import { reportExpired } from '@/lib/aeo/premium/config'
 import { pdfFilename } from '@/lib/aeo/premium/pdf'
 import { getCachedPdf, getOrCreatePdf } from '@/lib/aeo/premium/pdf-cache'
@@ -19,7 +20,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   if (!/^[a-f0-9]{48}$/.test(token)) return text('Relatório não encontrado.', 404)
   const job = await getStore().getByToken(token)
   if (!job || job.status !== 'done' || !job.report) return text('Relatório não encontrado ou ainda em geração.', 404)
-  if (reportExpired(job)) return text('Este link expirou. Peça um novo ao Sales Club.', 410)
+  if (reportExpired(job)) return text(`Este link expirou. Peça um novo ao ${getBrand().name}.`, 410)
 
   let pdf = await getCachedPdf(job.id)
   if (!pdf) {

@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
 import { AeoForm } from '@/components/aeo/AeoForm'
+import { BrandFooter } from '@/components/aeo/BrandFooter'
+import { BrandMark } from '@/components/aeo/BrandMark'
 import { MetaPixel } from '@/components/aeo/MetaPixel'
 import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { formatBRL, premiumEnabled, premiumPriceCents, siteBase } from '@/lib/aeo/premium/config'
-import { SALES_CLUB } from '@/lib/aeo/premium/contact'
+import { getBrand } from '@/lib/aeo/brand'
 import { monitorEnabled } from '@/lib/aeo/monitor/config'
 import { monitorPrice } from '@/lib/aeo/monitor/content'
 import { CHECKS, faq, LP_DESCRIPTION, LP_TITLE, PREMIUM_ITEMS, STEPS } from '@/lib/aeo/lp/content'
@@ -16,12 +18,12 @@ export const metadata: Metadata = {
   description: LP_DESCRIPTION,
   alternates: { canonical: URL_LP },
   robots: { index: true, follow: true },
-  openGraph: { title: LP_TITLE, description: LP_DESCRIPTION, url: URL_LP, type: 'website', locale: 'pt_BR', siteName: 'Sales Club' },
+  openGraph: { title: LP_TITLE, description: LP_DESCRIPTION, url: URL_LP, type: 'website', locale: 'pt_BR', siteName: getBrand().name },
   twitter: { card: 'summary', title: LP_TITLE, description: LP_DESCRIPTION },
 }
 
 function jsonLd(premium: boolean) {
-  const provider = { '@type': 'Organization', name: SALES_CLUB.name, url: SALES_CLUB.siteUrl }
+  const provider = { '@type': 'Organization', name: getBrand().name, url: getBrand().siteUrl }
   const offer = (name: string, price: string, url: string) => ({
     '@type': 'Offer', name, price, priceCurrency: 'BRL', url, availability: 'https://schema.org/InStock',
   })
@@ -62,10 +64,11 @@ export default function AeoGeoPage() {
     <main>
       <MetaPixel />
       <UtmCapture />
+      <BrandMark />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(premium)).replace(/</g, '\\u003c') }} />
 
       <header className={`${wrap} pb-10 pt-12`}>
-        <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-brand-vivid">Sales Club · AEO e GEO</p>
+        <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-brand-vivid">{`${getBrand().name} · AEO e GEO`}</p>
         <h1 className="mb-4 text-3xl font-bold leading-tight text-paper-pure sm:text-4xl">
           Seu cliente já pergunta ao ChatGPT quem resolve o problema dele. A sua empresa aparece?
         </h1>
@@ -130,7 +133,7 @@ export default function AeoGeoPage() {
           </ul>
           <p className="mb-1 text-sm text-paper/90"><b className="text-paper-pure">Entrega:</b> em até 30 minutos, por e-mail, com página online e PDF, para você consultar e repassar ao time.</p>
           <p className="mb-1 text-lg font-bold text-paper-pure">{price} <span className="text-sm font-normal text-mute">pagamento único</span></p>
-          <p className="mb-1 text-sm text-paper/90">Tem um código do Sales Club? Use no campo &quot;Código promocional&quot; do formulário de pedido.</p>
+          <p className="mb-1 text-sm text-paper/90">{`Tem um código ${getBrand().promoOwner}? Use no campo`} &quot;Código promocional&quot; do formulário de pedido.</p>
           <p className="mb-4 text-xs text-mute">As respostas das IAs variam de uma consulta para outra. O relatório é uma fotografia do momento em que foi gerado e não garante posição futura.</p>
           <a className="btn-primary" href="/aeo-geo/premium">Quero o Relatório de Visibilidade em IA</a>
         </section>
@@ -161,16 +164,7 @@ export default function AeoGeoPage() {
         <AeoForm embedded premium={premium} />
       </section>
 
-      <footer className={`${wrap} pb-12 pt-6 text-sm text-paper/80`}>
-        <p className="mb-1 font-bold text-paper-pure">Este diagnóstico é uma ferramenta do Sales Club.</p>
-        <p className="mb-2">O Sales Club é uma consultoria em estruturação comercial. Ajudamos empresas a transformar a venda em processo: previsível, medido e repetível, em vez de dependente de uns poucos talentos.</p>
-        <p className="mb-3 italic">Vendas não é talento. É processo.</p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          <a className="underline" href={SALES_CLUB.siteUrl}>Conheça o Sales Club em {SALES_CLUB.siteLabel}</a>
-          <a className="underline" href={`${SALES_CLUB.siteUrl}/politica-de-privacidade`}>Política de Privacidade</a>
-          <a className="underline" href={`${SALES_CLUB.siteUrl}/contato`}>Contato</a>
-        </p>
-      </footer>
+      <BrandFooter page="lp" />
     </main>
   )
 }

@@ -1,19 +1,19 @@
+import { chartColors, colorMap, getBrand, pal } from '../brand'
 import { reportUrl } from '../premium/config'
 import { buildSeries, compareRounds, type SeriesBrand, type SeriesPoint } from './compare'
 import { alertBlock, dateLabel, deltaText } from './email-html'
 import type { RoundRow, SubscriptionRow } from './types'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const C = { bg: '#0C0C0C', card: '#121316', line: '#1F2124', mute: '#8a9097', txt: '#FAFAFA', red: '#FA0100', dark: '#AF0002', teal: '#6AD1D2' }
-const COLORS = ['#FA0100', '#6AD1D2', '#F5B642', '#9B8CFF']
+const C = colorMap({ bg: 'ink', card: 'card', line: 'line', mute: 'dim2', txt: 'paper', red: 'vivid', dark: 'brand', teal: 'teal' })
 
-const h2 = (t: string) => `<h2 style="color:#FFFFFF;font-size:17px;margin:28px 0 8px;">${esc(t)}</h2>`
+const h2 = (t: string) => `<h2 style="color:${pal.pure};font-size:17px;margin:28px 0 8px;">${esc(t)}</h2>`
 const small = (t: string) => `<p style="color:${C.mute};font-size:12px;line-height:1.5;margin:0 0 12px;">${t}</p>`
 const th = (t: string, align = 'left') => `<td align="${align}" style="padding:6px;font-size:11px;color:${C.mute};text-transform:uppercase;">${esc(t)}</td>`
 const td = (inner: string, align = 'left', extra = '') =>
   `<td align="${align}" style="padding:8px 6px;border-bottom:1px solid ${C.line};font-size:13px;color:${C.txt};${extra}">${inner}</td>`
 const btn = (href: string, label: string, bg: string) =>
-  `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;">${esc(label)}</a>`
+  `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:${pal.pure};text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;">${esc(label)}</a>`
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })
 
@@ -46,7 +46,7 @@ export function lineChart(brands: SeriesBrand[], points: SeriesPoint[], metric: 
     .join('')
   const lines = brands
     .map((b, bi) => {
-      const color = COLORS[bi % COLORS.length]!
+      const color = chartColors()[bi % 4]!
       const pts = points.map((p, i) => (p[metric][b.host] === undefined ? null : { x: x(i), y: y(p[metric][b.host]!), v: p[metric][b.host]! }))
       const path = pts.filter(Boolean).map((q) => `${q!.x},${q!.y}`).join(' ')
       const dots = pts
@@ -56,7 +56,7 @@ export function lineChart(brands: SeriesBrand[], points: SeriesPoint[], metric: 
     })
     .join('')
   const legend = brands
-    .map((b, bi) => `<span style="display:inline-block;margin:0 14px 4px 0;font-size:12px;color:${C.txt};"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COLORS[bi % COLORS.length]};margin-right:6px;"></span>${esc(b.label)}${b.isClient ? ' (você)' : ''}</span>`)
+    .map((b, bi) => `<span style="display:inline-block;margin:0 14px 4px 0;font-size:12px;color:${C.txt};"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${chartColors()[bi % 4]};margin-right:6px;"></span>${esc(b.label)}${b.isClient ? ' (você)' : ''}</span>`)
     .join('')
   return `<div style="margin:0 0 6px;">${legend}</div>
     <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Evolução de ${METRIC_LABEL[metric]} por marca, medição a medição" style="max-width:100%;height:auto;">${grid}${xlabels}${lines}</svg>`
@@ -87,9 +87,9 @@ export function renderEvolution(sub: SubscriptionRow, rounds: RoundRow[], o: Evo
     sub.status === 'canceled'
       ? `<b style="color:${C.red};">Assinatura cancelada</b>${sub.canceled_at ? ` em ${esc(dateLabel(sub.canceled_at))}` : ''}. As medições mensais pararam; os relatórios já gerados continuam abaixo.`
       : sub.status === 'past_due'
-        ? `<b style="color:#F5B642;">Pagamento pendente.</b> As medições mensais ficam em pausa até a cobrança ser regularizada.`
+        ? `<b style="color:${pal.gold};">Pagamento pendente.</b> As medições mensais ficam em pausa até a cobrança ser regularizada.`
         : sub.cancel_at
-          ? `<b style="color:#F5B642;">Cancelamento agendado</b> para ${esc(dateLabel(sub.cancel_at))}. Você segue com acesso até lá.`
+          ? `<b style="color:${pal.gold};">Cancelamento agendado</b> para ${esc(dateLabel(sub.cancel_at))}. Você segue com acesso até lá.`
           : `<b style="color:${C.teal};">Assinatura ativa.</b>${sub.next_run_at ? ` Próxima medição: ${esc(dateLabel(sub.next_run_at))}.` : ''}`
 
   const arrow = (d: number | null) => {
@@ -104,7 +104,7 @@ export function renderEvolution(sub: SubscriptionRow, rounds: RoundRow[], o: Evo
         .sort((x, y) => x.rank - y.rank)
         .map((d) => {
           const rank = d.prevRank && d.prevRank !== d.rank ? `${d.rank}º (antes ${d.prevRank}º)` : `${d.rank}º`
-          const bg = d.isClient ? 'background:#1a0b0b;' : ''
+          const bg = d.isClient ? `background:${pal.deep};` : ''
           return `<tr>${td(`<b style="${d.isClient ? `color:${C.red}` : ''}">${esc(d.label)}${d.isClient ? ' (você)' : ''}</b><br><span style="color:${C.mute};font-size:11px;">${esc(d.host)}</span>`, 'left', bg)}${td(`<b style="font-size:18px;">${d.presencePct}%</b>${arrow(d.presenceDelta)}`, 'center', bg)}${td(`<b style="font-size:18px;">${d.sharePct}%</b>${arrow(d.shareDelta)}`, 'center', bg)}${td(rank, 'center', bg)}</tr>`
         })
         .join('')}</table>
@@ -134,9 +134,9 @@ export function renderEvolution(sub: SubscriptionRow, rounds: RoundRow[], o: Evo
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};padding:24px 0;"><tr><td align="center">
 <table role="presentation" width="720" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:12px;overflow:hidden;font-family:Arial,sans-serif;max-width:100%;">
   <tr><td style="background:${C.dark};padding:20px 28px;">
-    <div style="color:${C.txt};font-size:15px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">Sales Club · Monitor AEO e GEO</div>
-    <h1 style="color:#FFFFFF;font-size:21px;margin:6px 0 0;">Evolução da visibilidade em IAs</h1>
-    <div style="color:#FFD0D0;font-size:12px;margin-top:4px;">${esc(sub.company)} · ${esc(sub.site_url)}</div>
+    <div style="color:${C.txt};font-size:15px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">${getBrand().name} · Monitor AEO e GEO</div>
+    <h1 style="color:${pal.pure};font-size:21px;margin:6px 0 0;">Evolução da visibilidade em IAs</h1>
+    <div style="color:${pal.soft};font-size:12px;margin-top:4px;">${esc(sub.company)} · ${esc(sub.site_url)}</div>
   </td></tr>
   <tr><td style="padding:28px;">
     <p style="color:${C.txt};font-size:14px;line-height:1.6;margin:0 0 14px;">${statusLine}</p>

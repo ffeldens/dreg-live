@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 
+import { getBrand } from '@/lib/aeo/brand'
 import { MetaPixel } from '@/components/aeo/MetaPixel'
 
-export const metadata: Metadata = { title: 'Assinatura recebida · Sales Club', robots: { index: false, follow: false } }
+export const metadata: Metadata = { title: `Assinatura recebida · ${getBrand().name}`, robots: { index: false, follow: false } }
 
 export default function MonitorObrigadoPage() {
   return (

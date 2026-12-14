@@ -1,7 +1,7 @@
 import 'server-only'
 import { Resend } from 'resend'
 import { REPORT_CC, reportPdfUrl, reportUrl } from './config'
-import { SALES_CLUB } from './contact'
+import { getBrand } from '../brand'
 import { pdfFilename } from './pdf'
 import { getOrCreatePdf } from './pdf-cache'
 import { renderReport, renderReportText } from './report-html'
@@ -15,7 +15,7 @@ function getClient(): Resend {
   client = new Resend(key)
   return client
 }
-const from = () => (process.env.RESEND_FROM || '').trim() || 'Sales Club <diagnostico@mudacao.com.br>'
+const from = () => (process.env.RESEND_FROM || '').trim() || getBrand().from
 
 export async function sendPremiumReportEmail(job: JobRow): Promise<{ ok: boolean; id?: string; error?: string; pdf?: boolean }> {
   if (!job.report) return { ok: false, error: 'job sem relatorio' }
@@ -59,9 +59,9 @@ export async function sendCustomerFailureEmail(job: JobRow): Promise<void> {
         '',
         `Recebemos o seu pagamento, mas tivemos um problema técnico ao gerar o relatório de ${job.company}. Nossa equipe já foi avisada e está resolvendo: o relatório chegará neste e-mail em breve.`,
         '',
-        `Se preferir, responda este e-mail ou escreva para ${SALES_CLUB.email}.`,
+        `Se preferir, responda este e-mail ou escreva para ${getBrand().email}.`,
         '',
-        `${SALES_CLUB.name} · ${SALES_CLUB.siteUrl}`,
+        `${getBrand().name} · ${getBrand().siteUrl}`,
       ].join('\n'),
     })
   } catch (err) {

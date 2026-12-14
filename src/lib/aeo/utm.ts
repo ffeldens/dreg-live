@@ -87,10 +87,11 @@ export function sanitizeUtm(raw: unknown): Utm {
 }
 
 /**
- * Origem do lead no site oficial: "aeo-geo-<canal>" quando o utm_source sanitizado e um canal
- * conhecido; qualquer outra coisa cai em "aeo-geo" (o utm segue nos campos utm_* do lead).
+ * Origem do lead no site oficial: "<prefixo>-<canal>" quando o utm_source sanitizado e um canal
+ * conhecido; qualquer outra coisa cai em "<prefixo>" (o utm segue nos campos utm_* do lead).
+ * Prefixo padrao "aeo-geo" (Sales Club); a Veja-IA usa "veja-ia" (brand.leads.sourcePrefix).
  */
-export function leadSourceFor(utm: Utm | undefined | null): string {
+export function leadSourceFor(utm: Utm | undefined | null, prefix = 'aeo-geo'): string {
   const s = sanitizeUtmSource(utm?.utm_source)
-  return (KNOWN_CHANNELS as readonly string[]).includes(s) ? `aeo-geo-${s}` : 'aeo-geo'
+  return (KNOWN_CHANNELS as readonly string[]).includes(s) ? `${prefix}-${s}` : prefix
 }
