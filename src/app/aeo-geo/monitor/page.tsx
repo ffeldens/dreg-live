@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { MetaPixel } from '@/components/aeo/MetaPixel'
 import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { PremiumForm } from '@/components/aeo/PremiumForm'
 import { siteBase } from '@/lib/aeo/premium/config'
@@ -70,6 +71,7 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
   const price = monitorPrice()
   return (
     <main>
+      <MetaPixel />
       <UtmCapture />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, '\\u003c') }} />
 

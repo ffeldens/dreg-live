@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
 import { captureUtm, readUtm } from '@/lib/aeo/utm-client'
+import { trackMeta } from '@/lib/aeo/meta-pixel'
 
 type Status = 'idle' | 'sending' | 'done' | 'error'
 
@@ -51,6 +52,7 @@ export function AeoForm({ premium = false, embedded = false }: { premium?: boole
         setStatus('error')
         return
       }
+      trackMeta('Lead')
       setStatus('done')
     } catch {
       setError('Sem conexão. Tente novamente.')
