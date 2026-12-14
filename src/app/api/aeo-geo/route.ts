@@ -6,6 +6,7 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin'
 import { analyzeSite } from '@/lib/aeo/analyze'
 import { scoreSite } from '@/lib/aeo/scoring'
 import { normalizeSiteInput, UnsafeUrlError } from '@/lib/aeo/url-safety'
+import { getBrand } from '@/lib/aeo/brand'
 import { sendAeoEmail } from '@/lib/aeo/email-aeo'
 import { runTeaser, type TeaserResult } from '@/lib/aeo/teaser'
 import { applyReferrerFallback, leadSourceFor, sanitizeUtm, type Utm } from '@/lib/aeo/utm'
@@ -37,11 +38,15 @@ async function saveLead(row: Record<string, unknown>): Promise<void> {
   try {
     const db = getSupabaseAdminClient()
     let { error } = await db.from('aeo_leads').insert(row)
-    // Coluna utm (migracao 0009) ainda nao aplicada: nao perde o lead, regrava sem ela.
-    if (error && 'utm' in row && /utm/i.test(error.message)) {
-      const { utm: _utm, ...rest } = row
-      void _utm
-      ;({ error } = await db.from('aeo_leads').insert(rest))
+    // Colunas opcionais ainda nao aplicadas (utm: migracao 0009; brand: F5 do plano da Veja-IA): nao perde o lead,
+    // regrava sem a coluna que o banco recusou.
+    for (const col of ['utm', 'brand']) {
+      if (error && col in row && new RegExp(col, 'i').test(error.message)) {
+        const { [col]: _drop, ...rest } = row
+        void _drop
+        row = rest
+        ;({ error } = await db.from('aeo_leads').insert(row))
+      }
     }
     if (error) console.error('[aeo-geo] aeo_leads insert falhou (tabela existe?):', error.message)
   } catch (err) {
@@ -139,6 +144,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Confira as URLs: ${msg}` }, { status: 400 })
   }
 
+  const brand = getBrand()
   const [mineA, rivalA] = await Promise.all([analyzeSite(mineUrl), analyzeSite(rivalUrl)])
   const mine = scoreSite(mineA)
   const rival = scoreSite(rivalA)
@@ -165,12 +171,19 @@ export async function POST(req: Request) {
       competitor_url: rivalUrl.hostname,
       scores,
       lgpd: true,
-      ...(Object.keys(utm).length ? { utm } : {}),
+      // Sales Club: comportamento historico. Veja-IA: marca e origem ("veja-ia[-canal]") ficam so no Supabase;
+      // a origem vai dentro do utm (jsonb) para nao depender de coluna nova ate a F5.
+      ...(brand.leads.tag
+        ? { brand: brand.leads.tag, utm: { ...utm, lead_source: leadSourceFor(utm, brand.leads.sourcePrefix) } }
+        : Object.keys(utm).length ? { utm } : {}),
     }),
-    postSiteLead({
-      name: input.name, company: input.company, email: input.email, whatsapp: input.whatsapp,
-      siteUrl: mineUrl.hostname, competitorUrl: rivalUrl.hostname, scores, utm,
-    }),
+    // Veja-IA nao posta no endpoint do site do Sales Club (Pipedrive): o lead vive no Supabase.
+    brand.leads.postToSite
+      ? postSiteLead({
+          name: input.name, company: input.company, email: input.email, whatsapp: input.whatsapp,
+          siteUrl: mineUrl.hostname, competitorUrl: rivalUrl.hostname, scores, utm,
+        })
+      : Promise.resolve(),
   ])
 
   if (!email.ok) {

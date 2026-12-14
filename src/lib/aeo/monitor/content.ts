@@ -1,4 +1,5 @@
 /** Copy da LP /aeo-geo/monitor (fonte unica: render da pagina, JSON-LD FAQPage e llms.txt). Tom: decisor de negocio, sem jargao. */
+import { getBrand } from '../brand'
 import { formatBRL, premiumPriceCents } from '../premium/config'
 import { MONITOR_PRICE_CENTS } from './config'
 
@@ -40,7 +41,7 @@ export function monitorFaq(): { q: string; a: string }[] {
     { q: 'Como cancelo?', a: 'Pelo link "gerenciar assinatura" que vai em todo e-mail mensal e na sua página de evolução. Ele abre o portal do Stripe, onde você cancela sozinho. Não há multa nem fidelidade. Depois de cancelar, as medições mensais param, e os relatórios que você já recebeu continuam acessíveis pelos links.' },
     { q: 'Como funciona o alerta de ultrapassagem?', a: 'A cada rodada comparamos o placar com o da anterior. Se um concorrente passou a sua empresa na participação nas citações das IAs (o share of voice), o e-mail do mês abre com esse aviso, mostrando como estava antes e como ficou. Se ninguém passou você, o e-mail traz só a evolução.' },
     { q: 'As respostas das IAs mudam. Posso confiar no resultado?', a: 'As respostas de uma IA variam de uma consulta para outra, e por isso uma medição isolada é uma fotografia, não um número exato. Pequenas oscilações de um mês para o outro são normais. O valor do acompanhamento mensal está na tendência: a direção em que você e os concorrentes caminham ao longo dos meses.' },
-    { q: 'Posso trocar os concorrentes depois?', a: 'Por enquanto, a troca é feita pelo nosso time. Escreva para contato@salesclub.com.br com a nova lista e ajustamos para as próximas rodadas.' },
-    { q: 'Meus dados ficam seguros?', a: 'Analisamos apenas informações públicas dos sites que você informa. Pedimos o seu e-mail para enviar os relatórios e o seu WhatsApp para contato sobre o serviço, e tratamos os dados conforme a LGPD. Para gerar cada relatório, os endereços dos sites e a descrição informada são enviados a provedores de IA sediados nos EUA (OpenAI, Anthropic, Google e Perplexity). Não enviamos o seu e-mail, nome nem WhatsApp a eles. Você pode pedir a exclusão dos seus dados a qualquer momento pelo e-mail contato@salesclub.com.br.' },
+    { q: 'Posso trocar os concorrentes depois?', a: `Por enquanto, a troca é feita pelo nosso time. Escreva para ${getBrand().email} com a nova lista e ajustamos para as próximas rodadas.` },
+    { q: 'Meus dados ficam seguros?', a: `Analisamos apenas informações públicas dos sites que você informa. Pedimos o seu e-mail para enviar os relatórios e o seu WhatsApp para contato sobre o serviço, e tratamos os dados conforme a LGPD. Para gerar cada relatório, os endereços dos sites e a descrição informada são enviados a provedores de IA sediados nos EUA (OpenAI, Anthropic, Google e Perplexity). Não enviamos o seu e-mail, nome nem WhatsApp a eles. Você pode pedir a exclusão dos seus dados a qualquer momento pelo e-mail ${getBrand().email}.` },
   ]
 }

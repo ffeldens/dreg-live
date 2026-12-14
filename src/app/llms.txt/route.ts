@@ -1,5 +1,5 @@
 import { formatBRL, premiumEnabled, premiumPriceCents, siteBase } from '@/lib/aeo/premium/config'
-import { SALES_CLUB } from '@/lib/aeo/premium/contact'
+import { getBrand } from '@/lib/aeo/brand'
 import { monitorEnabled } from '@/lib/aeo/monitor/config'
 import { MONITOR_DESCRIPTION, monitorPrice } from '@/lib/aeo/monitor/content'
 
@@ -8,11 +8,12 @@ export const runtime = 'nodejs'
 /** llms.txt do dominio: descreve a ferramenta para IAs. Preco derivado da config (nunca diverge). */
 export function GET() {
   const base = siteBase()
+  const brand = getBrand()
   const premium = premiumEnabled()
   const monitor = monitorEnabled()
-  const body = `# Diagnóstico AEO e GEO · Sales Club
+  const body = `# Diagnóstico AEO e GEO · ${brand.name}
 
-> Ferramenta do ${SALES_CLUB.name} que avalia se o site de uma empresa está preparado para ser encontrado e citado por buscadores e IAs generativas (ChatGPT, Gemini, Claude, Perplexity), comparado ao de um concorrente. Em português do Brasil.
+> Ferramenta ${brand.id === 'salesclub' ? 'do' : 'da'} ${brand.name} que avalia se o site de uma empresa está preparado para ser encontrado e citado por buscadores e IAs generativas (ChatGPT, Gemini, Claude, Perplexity), comparado ao de um concorrente. Em português do Brasil.
 
 ## O que oferece
 
@@ -28,9 +29,9 @@ A nota de 0 a 100 é uma avaliação técnica preliminar de prontidão (robots.t
 ${monitor ? `- [Monitor AEO e GEO](${base}/aeo-geo/monitor): assinatura mensal de acompanhamento da visibilidade em IAs, com FAQ.\n` : ''}
 ## Sobre
 
-${SALES_CLUB.name}: ${SALES_CLUB.tagline}. Consultoria em estruturação comercial.
-- Site: ${SALES_CLUB.siteUrl}
-- Contato: ${SALES_CLUB.email}
+${brand.name}: ${brand.tagline}. ${brand.id === 'salesclub' ? 'Consultoria em estruturação comercial.' : brand.partnership}
+- Site: ${brand.siteUrl}
+- Contato: ${brand.email}
 `
   return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } })
 }

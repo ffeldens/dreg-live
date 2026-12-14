@@ -1,10 +1,14 @@
 import 'server-only'
+import { getBrand } from '../brand'
 import type { JobRow } from './types'
 
 const LEAD_ENDPOINT = process.env.SITE_LEAD_URL || 'https://salesclub.com.br/api/lead'
 
 /** Best-effort: lead premium (pagamento confirmado) no site oficial -> Pipedrive + planilha. */
 export async function postPremiumLead(job: JobRow): Promise<boolean> {
+  // Veja-IA: sem envio ao site do Sales Club (nem Pipedrive). O proprio pedido (aeo_premium_jobs) e o lead;
+  // false mantem lead_posted_at nulo, ja que nada foi postado.
+  if (!getBrand().leads.postToSite) return false
   try {
     const res = await fetch(process.env.SITE_LEAD_URL || LEAD_ENDPOINT, {
       method: 'POST',

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
+import { getBrand } from '@/lib/aeo/brand'
 import { MetaPixel } from '@/components/aeo/MetaPixel'
 import { OrderStatus } from '@/components/aeo/OrderStatus'
 
-export const metadata: Metadata = { title: 'Pedido recebido · Sales Club', robots: { index: false, follow: false } }
+export const metadata: Metadata = { title: `Pedido recebido · ${getBrand().name}`, robots: { index: false, follow: false } }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

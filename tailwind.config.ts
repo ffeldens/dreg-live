@@ -4,7 +4,12 @@ import type { Config } from 'tailwindcss'
  * Tokens derivados da identidade visual do salesclub.com.br (mesma paleta
  * do novosite). Dark-first, vermelho da marca. App standalone — sem
  * dependencia do repo do site institucional.
+ *
+ * Cada cor le uma variavel CSS (src/app/globals.css): o padrao e o Sales Club, identico ao historico;
+ * html[data-brand="vejaia"] (BRAND=vejaia) troca para a paleta da Veja-IA sem mudar nenhuma classe.
  */
+const v = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`
+
 const config: Config = {
   content: ['./src/**/*.{ts,tsx,mdx}'],
   darkMode: 'class',
@@ -12,23 +17,23 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          DEFAULT: '#AF0002', // Vermelho Escuro — CTA, headings em destaque
-          vivid: '#FA0100', // Vermelho Vivo — hover/realce
-          hover: '#BF2C2D',
-          wine: '#350001',
+          DEFAULT: v('brand'), // Vermelho Escuro — CTA, headings em destaque
+          vivid: v('vivid'), // Vermelho Vivo — hover/realce
+          hover: v('hover'),
+          wine: v('wine'),
         },
         ink: {
-          DEFAULT: '#0C0C0C',
-          card: '#121316',
-          line: '#1F2124',
+          DEFAULT: v('ink'),
+          card: v('card'),
+          line: v('line'),
         },
-        mute: '#54595F',
+        mute: v('mute'),
         paper: {
-          DEFAULT: '#FAFAFA',
-          pure: '#FFFFFF',
-          cool: '#F8F9FC',
+          DEFAULT: v('paper'),
+          pure: v('pure'),
+          cool: v('cool'),
         },
-        teal: '#6AD1D2',
+        teal: v('teal'),
       },
       fontFamily: {
         sans: ['var(--font-heebo)', 'system-ui', 'sans-serif'],

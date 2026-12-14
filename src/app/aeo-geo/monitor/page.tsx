@@ -1,10 +1,12 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { BrandFooter } from '@/components/aeo/BrandFooter'
+import { BrandMark } from '@/components/aeo/BrandMark'
 import { MetaPixel } from '@/components/aeo/MetaPixel'
 import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { PremiumForm } from '@/components/aeo/PremiumForm'
 import { siteBase } from '@/lib/aeo/premium/config'
-import { SALES_CLUB } from '@/lib/aeo/premium/contact'
+import { getBrand, lgpdText } from '@/lib/aeo/brand'
 import { monitorEnabled, MONITOR_PRICE_CENTS } from '@/lib/aeo/monitor/config'
 import { MONITOR_DESCRIPTION, MONITOR_ITEMS, MONITOR_STEPS, MONITOR_TITLE, monitorFaq, monitorPrice, twoSingleReports } from '@/lib/aeo/monitor/content'
 
@@ -16,14 +18,14 @@ export const metadata: Metadata = {
   description: MONITOR_DESCRIPTION,
   alternates: { canonical: URL_LP },
   robots: { index: true, follow: true },
-  openGraph: { title: MONITOR_TITLE, description: MONITOR_DESCRIPTION, url: URL_LP, type: 'website', locale: 'pt_BR', siteName: 'Sales Club' },
+  openGraph: { title: MONITOR_TITLE, description: MONITOR_DESCRIPTION, url: URL_LP, type: 'website', locale: 'pt_BR', siteName: getBrand().name },
   twitter: { card: 'summary', title: MONITOR_TITLE, description: MONITOR_DESCRIPTION },
 }
 
 export const dynamic = 'force-dynamic' // a flag e lida em runtime: ligar/desligar a env nao exige novo build
 
 function jsonLd() {
-  const provider = { '@type': 'Organization', name: SALES_CLUB.name, url: SALES_CLUB.siteUrl }
+  const provider = { '@type': 'Organization', name: getBrand().name, url: getBrand().siteUrl }
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -73,10 +75,11 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
     <main>
       <MetaPixel />
       <UtmCapture />
+      <BrandMark />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, '\\u003c') }} />
 
       <header className={`${wrap} pb-10 pt-12`}>
-        <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-brand-vivid">Sales Club · Monitor AEO e GEO</p>
+        <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-brand-vivid">{`${getBrand().name} · Monitor AEO e GEO`}</p>
         <h1 className="mb-4 text-3xl font-bold leading-tight text-paper-pure sm:text-4xl">
           As IAs recomendam a sua empresa hoje. E daqui a três meses?
         </h1>
@@ -137,7 +140,7 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
           promo={false}
           priceSuffix=" por mês"
           cta={`Assinar por ${price} ao mês`}
-          lgpdText="Autorizo o Sales Club a entrar em contato comigo sobre este serviço, conforme a LGPD."
+          lgpdText={lgpdText('este serviço')}
         />
         <p className="mt-3 text-xs text-mute">Ao assinar, você autoriza a cobrança recorrente de {price} por mês até cancelar.</p>
       </section>
@@ -154,17 +157,7 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
-      <footer className={`${wrap} pb-12 pt-6 text-sm text-paper/80`}>
-        <p className="mb-1 font-bold text-paper-pure">O Monitor AEO e GEO é uma ferramenta do Sales Club.</p>
-        <p className="mb-2">O Sales Club é uma consultoria em estruturação comercial. Ajudamos empresas a transformar a venda em processo: previsível, medido e repetível.</p>
-        <p className="mb-3 italic">Vendas não é talento. É processo.</p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          <a className="underline" href="/aeo-geo">Teste grátis do seu site</a>
-          <a className="underline" href={SALES_CLUB.siteUrl}>Conheça o Sales Club em {SALES_CLUB.siteLabel}</a>
-          <a className="underline" href={`${SALES_CLUB.siteUrl}/politica-de-privacidade`}>Política de Privacidade</a>
-          <a className="underline" href={`${SALES_CLUB.siteUrl}/contato`}>Contato</a>
-        </p>
-      </footer>
+      <BrandFooter page="monitor" extraLinks={[{ label: 'Teste grátis do seu site', url: '/aeo-geo' }]} />
     </main>
   )
 }

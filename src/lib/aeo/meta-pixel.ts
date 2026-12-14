@@ -1,6 +1,9 @@
+import { getBrand } from './brand'
+
 // Meta Pixel do Sales Club (o mesmo do site oficial, novosite). Mesmo fallback do novosite.
 // Carregado so nas paginas de aquisicao do funil AEO/GEO (nunca em relatorio/portal/admin).
-export const META_PIXEL_ID = (process.env.NEXT_PUBLIC_META_PIXEL_ID ?? '').trim() || '3787907997992821'
+// Veja-IA: sem fallback (pixel proprio so por NEXT_PUBLIC_META_PIXEL_ID); vazio = MetaPixel nao renderiza.
+export const META_PIXEL_ID = (process.env.NEXT_PUBLIC_META_PIXEL_ID ?? '').trim() || getBrand().pixelFallbackId
 
 type Fbq = (...args: unknown[]) => void
 

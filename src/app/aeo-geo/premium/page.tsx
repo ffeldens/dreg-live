@@ -2,10 +2,11 @@ import type { Metadata } from 'next'
 import { MetaPixel } from '@/components/aeo/MetaPixel'
 import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { PremiumForm } from '@/components/aeo/PremiumForm'
+import { getBrand } from '@/lib/aeo/brand'
 import { formatBRL, premiumEnabled, premiumPriceCents } from '@/lib/aeo/premium/config'
 
 export const metadata: Metadata = {
-  title: 'Relatório Premium AEO e GEO · Sales Club',
+  title: `Relatório Premium AEO e GEO · ${getBrand().name}`,
   description: 'Veja quem as IAs recomendam quando seu cliente pergunta, comparado a até 3 concorrentes.',
   robots: { index: false, follow: false },
 }
@@ -34,7 +35,7 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
     <div className="container-form flex min-h-[100dvh] flex-col py-8">
       <MetaPixel />
       <UtmCapture />
-      <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-brand-vivid">Sales Club · Premium</p>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-brand-vivid">{`${getBrand().name} · Premium`}</p>
       <h1 className="mb-2 text-xl font-bold text-paper">Quem as IAs recomendam no seu lugar?</h1>
       <p className="mb-4 text-sm text-mute">
         A avaliação gratuita mede a prontidão técnica do seu site. O relatório Premium mede o resultado real: o que as IAs respondem quando
@@ -46,7 +47,7 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
         ))}
       </ul>
       <p className="mb-1 text-lg font-bold text-paper">{price}</p>
-      <p className="mb-1 text-xs text-mute">Tem um código do Sales Club? Use no campo &quot;Código promocional&quot; do formulário.</p>
+      <p className="mb-1 text-xs text-mute">{`Tem um código ${getBrand().promoOwner}? Use no campo`} &quot;Código promocional&quot; do formulário.</p>
       <p className="mb-6 text-xs text-mute">Pagamento único e seguro (Stripe). Relatório gerado automaticamente e enviado ao seu e-mail em alguns minutos.</p>
       {sp.cancelado && <p className="mb-4 text-sm text-brand-vivid">Pagamento não concluído. Você pode preencher e tentar de novo.</p>}
       <PremiumForm price={price} />

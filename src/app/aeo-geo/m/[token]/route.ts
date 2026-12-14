@@ -1,3 +1,4 @@
+import { pal } from '@/lib/aeo/brand'
 import { siteBase } from '@/lib/aeo/premium/config'
 import { portalUrl } from '@/lib/aeo/monitor/config'
 import { renderEvolution } from '@/lib/aeo/monitor/evolution-html'
@@ -16,7 +17,7 @@ const HEADERS = {
 
 const page = (title: string, body: string, status = 200) =>
   new Response(
-    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${title}</title></head><body style="margin:0;background:#0C0C0C;color:#FAFAFA;font-family:Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;"><div><h1 style="font-size:20px;">${title}</h1><p style="color:#9aa0a6;font-size:14px;">${body}</p></div></body></html>`,
+    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${title}</title></head><body style="margin:0;background:${pal.ink};color:${pal.paper};font-family:Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;"><div><h1 style="font-size:20px;">${title}</h1><p style="color:${pal.dim};font-size:14px;">${body}</p></div></body></html>`,
     { status, headers: HEADERS },
   )
 

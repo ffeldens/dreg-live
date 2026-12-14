@@ -1,6 +1,7 @@
 import 'server-only'
 import { Resend } from 'resend'
 import { sendPremiumReportEmail } from '../premium/email'
+import { getBrand } from '../brand'
 import { REPORT_CC, reportPdfUrl, reportUrl, siteBase } from '../premium/config'
 import { pdfFilename } from '../premium/pdf'
 import { getOrCreatePdf } from '../premium/pdf-cache'
@@ -20,7 +21,7 @@ function getClient(): Resend {
   client = new Resend(key)
   return client
 }
-const from = () => (process.env.RESEND_FROM || '').trim() || 'Sales Club <diagnostico@mudacao.com.br>'
+const from = () => (process.env.RESEND_FROM || '').trim() || getBrand().from
 
 export function isMonitorJob(job: Pick<JobRow, 'payment_ref'>): boolean {
   return (job.payment_ref as { provider?: string } | null)?.provider === 'monitor'

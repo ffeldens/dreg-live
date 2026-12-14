@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
 import { trackMeta } from '@/lib/aeo/meta-pixel'
+import { lgpdText } from '@/lib/aeo/brand'
 
 type Status = 'idle' | 'sending' | 'redirecting' | 'queued' | 'error'
 
@@ -19,7 +20,7 @@ interface FormProps {
   cta?: string
 }
 
-export function PremiumForm({ price, endpoint = '/api/aeo-premium/order', promo: showPromo = true, priceSuffix = '', cta, lgpdText = 'Autorizo o Sales Club a entrar em contato comigo sobre este relatório, conforme a LGPD.' }: FormProps) {
+export function PremiumForm({ price, endpoint = '/api/aeo-premium/order', promo: showPromo = true, priceSuffix = '', cta, lgpdText: lgpdMessage = lgpdText('este relatório') }: FormProps) {
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState<string | null>(null)
   const [whatsapp, setWhatsapp] = useState('')
@@ -192,8 +193,8 @@ export function PremiumForm({ price, endpoint = '/api/aeo-premium/order', promo:
       </div>
 
       <label className="flex items-start gap-3 text-sm text-paper/90">
-        <input type="checkbox" name="lgpd" className="mt-1 h-4 w-4 accent-[#AF0002]" disabled={sending} />
-        <span>{lgpdText}</span>
+        <input type="checkbox" name="lgpd" className="mt-1 h-4 w-4 accent-brand" disabled={sending} />
+        <span>{lgpdMessage}</span>
       </label>
 
       <p className="text-xs text-mute">

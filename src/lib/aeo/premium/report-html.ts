@@ -1,14 +1,13 @@
-import { FULL_DIAGNOSIS_URL } from '../../diagnosis-copy'
-import { SALES_CLUB } from './contact'
+import { chartColors, colorMap, getBrand, logoImgHtml, pal } from '../brand'
+import { siteBase } from './config'
 import type { ActionItem, BrandSentiment, ReportData, SovRow } from './types'
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-const C = { bg: '#0C0C0C', card: '#121316', line: '#1F2124', mute: '#54595F', txt: '#FAFAFA', red: '#FA0100', dark: '#AF0002', teal: '#6AD1D2' }
-const COLORS = ['#FA0100', '#6AD1D2', '#F5B642', '#9B8CFF']
+const C = colorMap({ bg: 'ink', card: 'card', line: 'line', mute: 'mute', txt: 'paper', red: 'vivid', dark: 'brand', teal: 'teal' })
 
-const h2 = (t: string) => `<h2 style="color:#FFFFFF;font-size:17px;margin:28px 0 8px;">${esc(t)}</h2>`
+const h2 = (t: string) => `<h2 style="color:${pal.pure};font-size:17px;margin:28px 0 8px;">${esc(t)}</h2>`
 const p = (t: string, extra = '') => `<p style="color:${C.txt};font-size:14px;line-height:1.6;margin:0 0 8px;${extra}">${esc(t)}</p>`
 const small = (t: string) => `<p style="color:${C.mute};font-size:12px;line-height:1.5;margin:0 0 12px;">${t}</p>`
 const th = (t: string, align = 'left') => `<td align="${align}" style="padding:6px;font-size:11px;color:${C.mute};text-transform:uppercase;">${esc(t)}</td>`
@@ -25,7 +24,7 @@ function scoreboard(data: ReportData): string {
       const mine = r.key === 'client'
       return `<tr>
         ${td(`<b style="${mine ? `color:${C.red}` : ''}">${esc(r.label)}${mine ? ' (você)' : ''}</b><br><span style="color:${C.mute};font-size:11px;">${esc(r.host)}</span>`, 'left', 'width:34%;')}
-        ${td(`${bar(r.presencePct, COLORS[i % 4]!)}<span style="font-size:11px;color:${C.mute};">${r.presencePct}% das respostas (${r.mentioned}/${r.total})</span>`, 'left', 'width:46%;')}
+        ${td(`${bar(r.presencePct, chartColors()[i % 4]!)}<span style="font-size:11px;color:${C.mute};">${r.presencePct}% das respostas (${r.mentioned}/${r.total})</span>`, 'left', 'width:46%;')}
         ${td(`<b style="font-size:18px;">${r.sharePct}%</b>`, 'center')}
       </tr>`
     })
@@ -68,7 +67,7 @@ export function positionSection(data: ReportData): string {
     })
     .join('')
   return `<div class="nb">
-    <h3 style="color:#FFFFFF;font-size:14px;margin:22px 0 6px;">Em que ordem cada marca é citada</h3>
+    <h3 style="color:${pal.pure};font-size:14px;margin:22px 0 6px;">Em que ordem cada marca é citada</h3>
     ${p(headline)}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Marca')}${th('Respostas', 'center')}${th('Posição média', 'center')}${head}</tr>${rows}</table>
     ${small('Posição no texto não é ranking de preferência do modelo: é a ordem em que os nomes aparecem na resposta, medida entre as marcas comparadas, só nas respostas em que a marca é citada pelo nome ou pelo domínio no texto. Em listas, a ordem costuma refletir como o modelo organiza a resposta, não uma recomendação.')}
@@ -88,7 +87,7 @@ function matrixTable(data: ReportData): string {
       const cells = data.brands
         .map((b) => {
           const c = m.cells[b.key]!
-          if (!c.of) return td('<span style="color:#54595F">n/d</span>', 'center')
+          if (!c.of) return td(`<span style="color:${pal.mute}">n/d</span>`, 'center')
           const color = c.hits === 0 ? C.mute : b.key === 'client' ? C.red : C.teal
           return td(`<b style="color:${color}">${c.hits}/${c.of}</b>`, 'center', 'width:64px;')
         })
@@ -143,13 +142,13 @@ function brandViewSection(data: ReportData): string {
           const badge = e.knows
             ? `<span style="color:${C.teal};font-size:11px;font-weight:bold;">conhece a marca</span>`
             : `<span style="color:${C.red};font-size:11px;font-weight:bold;">não conhece ou resposta genérica</span>`
-          return `<div style="margin:8px 0 0;"><div style="font-size:12px;color:#FFFFFF;"><b>${esc(e.engine)}</b> &middot; ${badge}</div>
+          return `<div style="margin:8px 0 0;"><div style="font-size:12px;color:${pal.pure};"><b>${esc(e.engine)}</b> &middot; ${badge}</div>
             ${e.summary ? `<div style="font-size:13px;color:${C.txt};line-height:1.5;margin-top:2px;">${esc(e.summary)}</div>` : ''}
             <div style="font-size:12px;color:${C.mute};line-height:1.5;font-style:italic;margin-top:2px;">"${esc(e.excerpt)}"</div></div>`
         })
         .join('')
       return `<div class="nb" style="border:1px solid ${C.line};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
-        <div style="font-size:14px;font-weight:bold;color:${mine ? C.red : '#FFFFFF'};">${esc(b.label)}${mine ? ' (você)' : ''} <span style="color:${C.mute};font-size:11px;font-weight:normal;">${esc(b.host)}</span></div>${sentimentBlock(data.sentiment?.find((x) => x.key === b.key))}${lines}</div>`
+        <div style="font-size:14px;font-weight:bold;color:${mine ? C.red : pal.pure};">${esc(b.label)}${mine ? ' (você)' : ''} <span style="color:${C.mute};font-size:11px;font-weight:normal;">${esc(b.host)}</span></div>${sentimentBlock(data.sentiment?.find((x) => x.key === b.key))}${lines}</div>`
     })
     .join('')
   return `${h2('O que as IAs dizem sobre as marcas')}
@@ -182,7 +181,7 @@ function trainingTable(data: ReportData): string {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${th('Robô de treinamento')}${head}</tr>${rows}</table>`
 }
 
-const PRIO: Record<ActionItem['priority'], string> = { alta: C.red, media: '#F5B642', baixa: C.mute }
+const PRIO: Record<ActionItem['priority'], string> = colorMap({ alta: 'vivid', media: 'gold', baixa: 'mute' })
 
 function plan(items: ActionItem[], empty: string): string {
   if (!items.length) return p(empty)
@@ -190,7 +189,7 @@ function plan(items: ActionItem[], empty: string): string {
     .map(
       (a, i) => `<div class="nb" style="border:1px solid ${C.line};border-left:4px solid ${PRIO[a.priority]};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
         <div style="font-size:11px;color:${PRIO[a.priority]};text-transform:uppercase;font-weight:bold;">${i + 1}. Prioridade ${a.priority === 'media' ? 'média' : a.priority}</div>
-        <div style="font-size:14px;color:#FFFFFF;font-weight:bold;margin:2px 0 4px;">${esc(a.title)}</div>
+        <div style="font-size:14px;color:${pal.pure};font-weight:bold;margin:2px 0 4px;">${esc(a.title)}</div>
         <div style="font-size:13px;color:${C.txt};line-height:1.5;">${esc(a.why)}</div>
         <div style="font-size:13px;color:${C.txt};line-height:1.5;margin-top:4px;"><b>Como:</b> ${esc(a.how)}</div>
       </div>`,
@@ -205,7 +204,7 @@ export interface RenderOpts {
   reportUrl?: string
   /** Link direto do PDF (botao "Baixar PDF" na pagina e no e-mail). */
   pdfUrl?: string
-  /** CTA de proximo passo; padrao = diagnostico comercial do Sales Club. */
+  /** CTA de proximo passo; padrao = diagnostico comercial da marca (brand.diagnosticUrl). */
   upsellUrl?: string
   /** Titulo do cabecalho; padrao = "Relatório Premium de visibilidade em IAs" (o Monitor usa o proprio). */
   heading?: string
@@ -213,34 +212,44 @@ export interface RenderOpts {
   preface?: string
 }
 
-const PRINT_CSS = `@page{size:A4;margin:0}
-html{background:#0C0C0C}
+const printCss = () => `@page{size:A4;margin:0}
+html{background:${pal.ink}}
 html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .nb,table table table tr{break-inside:avoid;page-break-inside:avoid}
 h2{break-after:avoid;page-break-after:avoid}
 @media print{.noprint{display:none!important}}`
 
 const btn = (href: string, label: string, bg: string, extra = '') =>
-  `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;${extra}">${esc(label)}</a>`
+  `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:${pal.pure};text-decoration:none;font-weight:bold;font-size:14px;padding:12px 22px;border-radius:8px;${extra}">${esc(label)}</a>`
 
 const link = (href: string, label: string) => `<a href="${esc(href)}" style="color:${C.txt};text-decoration:underline;">${esc(label)}</a>`
 
+/** Linha "Redes: ..." (omitida quando a marca nao tem redes proprias). */
+function socialLine(S: ReturnType<typeof getBrand>): string {
+  const parts = [
+    S.instagram && link(S.instagram, 'Instagram'),
+    S.linkedin && link(S.linkedin, 'LinkedIn'),
+    S.youtube && link(S.youtube, 'YouTube'),
+  ].filter(Boolean)
+  return parts.length ? `\n        Redes: ${parts.join(' · ')}` : ''
+}
+
 /** Proximo passo + bloco de contato no fim do relatorio. */
 function footerBlock(upsellUrl: string): string {
-  const S = SALES_CLUB
-  return `<div class="nb" style="border:1px solid ${C.dark};border-radius:12px;padding:18px 20px;margin:24px 0 0;background:#1a0b0b;">
+  const S = getBrand()
+  return `<div class="nb" style="border:1px solid ${C.dark};border-radius:12px;padding:18px 20px;margin:24px 0 0;background:${pal.deep};">
       <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${C.red};font-weight:bold;margin-bottom:6px;">Próximo passo</div>
-      <div style="font-size:14px;color:${C.txt};line-height:1.6;margin-bottom:12px;">Este relatório mostra onde a sua marca aparece (ou não) nas respostas das IAs. Para transformar o plano de ação em rotina comercial, conheça o diagnóstico comercial do ${S.name}.</div>
+      <div style="font-size:14px;color:${C.txt};line-height:1.6;margin-bottom:12px;">Este relatório mostra onde a sua marca aparece (ou não) nas respostas das IAs. Para transformar o plano de ação em rotina comercial, conheça o diagnóstico comercial do ${S.upsellOwner}.</div>
       ${btn(upsellUrl, 'Conhecer o diagnóstico comercial', C.dark)}
     </div>
     <div class="nb" style="border-top:1px solid ${C.line};margin-top:24px;padding-top:16px;">
-      <div style="font-size:13px;color:#FFFFFF;font-weight:bold;">${S.name} <span style="color:${C.mute};font-weight:normal;">· ${esc(S.tagline)}</span></div>
+      <div style="font-size:13px;color:${pal.pure};font-weight:bold;">${S.name} <span style="color:${C.mute};font-weight:normal;">· ${esc(S.tagline)}</span></div>
       <div style="font-size:12px;color:${C.txt};line-height:1.8;margin-top:6px;">
         Site: ${link(S.siteUrl, S.siteLabel)}<br>
-        E-mail: ${link(`mailto:${S.email}`, S.email)}<br>
-        Redes: ${link(S.instagram, 'Instagram')} · ${link(S.linkedin, 'LinkedIn')} · ${link(S.youtube, 'YouTube')}
+        E-mail: ${link(`mailto:${S.email}`, S.email)}<br>${socialLine(S)}
       </div>
-      <div style="font-size:11px;color:${C.mute};line-height:1.5;margin-top:8px;">${esc(S.address)}<br>CNPJ ${esc(S.cnpj)}</div>
+      <div style="font-size:11px;color:${C.mute};line-height:1.5;margin-top:8px;">${esc(S.address)}<br>${S.legalName === S.name ? '' : `${esc(S.legalName)} · `}CNPJ ${esc(S.cnpj)}</div>${S.partnership ? `
+      <div style="font-size:11px;color:${C.mute};line-height:1.5;margin-top:8px;">${esc(S.partnership)}</div>` : ''}
     </div>`
 }
 
@@ -250,7 +259,7 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     ? data.highlights
         .map(
           (h) => `<div class="nb" style="border:1px solid ${C.line};border-radius:8px;padding:12px 14px;margin:0 0 10px;">
-          <div style="font-size:13px;color:#FFFFFF;font-weight:bold;">${esc(h.question)}</div>
+          <div style="font-size:13px;color:${pal.pure};font-weight:bold;">${esc(h.question)}</div>
           <div style="font-size:12px;color:${C.mute};margin:2px 0 6px;">${esc(h.engine)}: aparecem ${esc(h.appeared.join(', '))}; a ${esc(data.company)} não aparece.</div>
           <div style="font-size:13px;color:${C.txt};line-height:1.5;font-style:italic;">"${esc(h.excerpt)}"</div>
         </div>`,
@@ -259,17 +268,17 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     : p('Nenhuma pergunta em que concorrentes aparecem e você não.')
 
   return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Relatório Premium AEO e GEO: ${esc(data.host)}</title>${o.variant === 'email' ? '' : `<style>${PRINT_CSS}</style>`}</head>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Relatório Premium AEO e GEO: ${esc(data.host)}</title>${o.variant === 'email' ? '' : `<style>${printCss()}</style>`}</head>
 <body style="margin:0;padding:0;background:${C.bg};">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};padding:24px 0;"><tr><td align="center">
 <table role="presentation" width="680" cellpadding="0" cellspacing="0" style="background:${C.card};border-radius:12px;overflow:hidden;font-family:Arial,sans-serif;max-width:100%;">
   <tr><td style="background:${C.dark};padding:20px 28px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td style="color:${C.txt};font-size:15px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">${SALES_CLUB.name}</td>
-      <td align="right" style="font-size:12px;"><a href="${SALES_CLUB.siteUrl}" style="color:#FFD0D0;text-decoration:none;">${SALES_CLUB.siteLabel}</a></td>
+      <td style="color:${C.txt};font-size:15px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">${logoImgHtml(siteBase()) || getBrand().name}</td>
+      <td align="right" style="font-size:12px;"><a href="${getBrand().siteUrl}" style="color:${pal.soft};text-decoration:none;">${getBrand().siteLabel}</a></td>
     </tr></table>
-    <h1 style="color:#FFFFFF;font-size:21px;margin:6px 0 0;">${esc(o.heading ?? 'Relatório Premium de visibilidade em IAs')}</h1>
-    <div style="color:#FFD0D0;font-size:12px;margin-top:4px;">${esc(data.company)} · ${esc(data.host)} · ${esc(date)}</div>
+    <h1 style="color:${pal.pure};font-size:21px;margin:6px 0 0;">${esc(o.heading ?? 'Relatório Premium de visibilidade em IAs')}</h1>
+    <div style="color:${pal.soft};font-size:12px;margin-top:4px;">${esc(data.company)} · ${esc(data.host)} · ${esc(date)}</div>
   </td></tr>
   <tr><td style="padding:28px;">
     ${o.preface ?? ''}
@@ -277,7 +286,7 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     ${o.variant === 'email' && o.reportUrl ? `<p style="margin:0 0 18px;">${btn(o.reportUrl, 'Abrir relatório online', C.dark)}${o.pdfUrl ? ' ' + btn(o.pdfUrl, 'Baixar PDF', C.line, 'border:1px solid ' + C.mute + ';') : ''}</p>` : ''}
     ${o.variant === 'page' && o.pdfUrl ? `<p class="noprint" style="margin:0 0 18px;">${btn(o.pdfUrl, 'Baixar PDF', C.dark)} <span style="font-size:12px;color:${C.mute};margin-left:8px;">ou use Ctrl+P para imprimir</span></p>` : ''}
 
-    <div style="background:#350001;border:1px solid ${C.dark};border-left:4px solid ${C.red};border-radius:12px;padding:18px 20px;margin:0 0 8px;">
+    <div style="background:${pal.wine};border:1px solid ${C.dark};border-left:4px solid ${C.red};border-radius:12px;padding:18px 20px;margin:0 0 8px;">
       <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:${C.red};font-weight:bold;margin-bottom:6px;">Resumo para o decisor</div>
       ${data.summary.map((t) => p(t)).join('')}
     </div>
@@ -312,7 +321,7 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     ${plan(data.techPlan, 'Nenhuma falha técnica encontrada nos itens avaliados.')}
 
     ${small(`<b>Método.</b> Entendemos o seu negócio a partir do seu site (${esc(data.profile.category)}; público: ${esc(data.profile.audience)}), geramos ${data.matrix.length} perguntas que um comprador faria a uma IA, e consultamos cada motor com cada pergunta. A menção é detectada pelo nome da marca e pelo domínio nas citações. Respostas de IA variam de uma consulta para outra: leia o resultado como retrato do momento (${esc(date)}), não como número exato. A análise técnica usa leituras públicas da home, do robots.txt, do sitemap e do llms.txt, e não substitui uma auditoria completa.`)}
-    ${footerBlock(o.upsellUrl ?? SALES_CLUB.diagnosticUrl)}
+    ${footerBlock(o.upsellUrl ?? getBrand().diagnosticUrl)}
   </td></tr>
 </table></td></tr></table></body></html>`
 }
@@ -331,11 +340,13 @@ export function renderReportText(data: ReportData, name: string, url: string, pd
     ...data.overall.map((r) => `- ${r.label}${r === me ? ' (você)' : ''}: ${r.presencePct}% / ${r.sharePct}%`),
     '',
     `Motores: ${data.engines.map((e) => `${e.label} (${e.search ? 'com busca' : 'de memória'})`).join(', ')}`,
-    `Diagnóstico comercial completo: ${FULL_DIAGNOSIS_URL}`,
+    `Diagnóstico comercial completo: ${getBrand().diagnosticUrl}`,
     '',
-    `${SALES_CLUB.name} · ${SALES_CLUB.siteUrl}`,
-    `E-mail: ${SALES_CLUB.email}`,
-    `Instagram: ${SALES_CLUB.instagram}`,
-    `LinkedIn: ${SALES_CLUB.linkedin}`,
+    `${getBrand().name} · ${getBrand().siteUrl}`,
+    `E-mail: ${getBrand().email}`,
+    ...(getBrand().instagram ? [`Instagram: ${getBrand().instagram}`] : []),
+    ...(getBrand().linkedin ? [`LinkedIn: ${getBrand().linkedin}`] : []),
+    ...(getBrand().partnership ? [getBrand().partnership!] : []),
+    ...(getBrand().legalName === getBrand().name ? [] : [`${getBrand().legalName} · CNPJ ${getBrand().cnpj}`]),
   ].join('\n')
 }
