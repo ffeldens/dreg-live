@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { maskWhatsapp, unmaskDigits } from '@/lib/whatsapp'
+import { trackMeta } from '@/lib/aeo/meta-pixel'
 
 type Status = 'idle' | 'sending' | 'redirecting' | 'queued' | 'error'
 
@@ -104,6 +105,7 @@ export function PremiumForm({ price, endpoint = '/api/aeo-premium/order', promo:
         return
       }
       if (data.checkoutUrl) {
+        trackMeta('InitiateCheckout')
         setCheckoutUrl(data.checkoutUrl)
         setStatus('redirecting')
         window.location.href = data.checkoutUrl

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { MetaPixel } from '@/components/aeo/MetaPixel'
 import { OrderStatus } from '@/components/aeo/OrderStatus'
 
 export const metadata: Metadata = { title: 'Pedido recebido · Sales Club', robots: { index: false, follow: false } }
@@ -9,6 +10,7 @@ export default async function ObrigadoPage({ searchParams }: { searchParams: Pro
   const { job } = await searchParams
   return (
     <div className="container-form flex min-h-[100dvh] flex-col justify-center py-8 text-center">
+      <MetaPixel />
       <h1 className="mb-2 text-2xl font-bold text-paper">Pagamento recebido</h1>
       {job && UUID.test(job) && <OrderStatus jobId={job} />}
       <p className="mb-2 text-sm text-mute">
