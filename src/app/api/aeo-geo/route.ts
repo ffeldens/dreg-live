@@ -8,7 +8,7 @@ import { scoreSite } from '@/lib/aeo/scoring'
 import { normalizeSiteInput, UnsafeUrlError } from '@/lib/aeo/url-safety'
 import { sendAeoEmail } from '@/lib/aeo/email-aeo'
 import { runTeaser, type TeaserResult } from '@/lib/aeo/teaser'
-import { leadSourceFor, sanitizeUtm, type Utm } from '@/lib/aeo/utm'
+import { applyReferrerFallback, leadSourceFor, sanitizeUtm, type Utm } from '@/lib/aeo/utm'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -49,6 +49,14 @@ async function saveLead(row: Record<string, unknown>): Promise<void> {
   }
 }
 
+/** Rastreio na nota do Pipedrive (vai na mensagem do lead): referrer e aviso de origem inferida. */
+function traceNote(utm: Utm): string {
+  return [
+    utm.referrer ? ` | Referrer: ${utm.referrer}` : '',
+    utm.utm_inferred ? ' | Origem inferida pelo referrer (sem UTM no link)' : '',
+  ].join('')
+}
+
 /** Best-effort: mesmo caminho dos forms do site oficial (Pipedrive + planilha). */
 async function postSiteLead(p: {
   name: string; company: string; email: string; whatsapp: string; siteUrl: string; competitorUrl: string
@@ -68,9 +76,11 @@ async function postSiteLead(p: {
         consentimento: true,
         source,
         produto: 'aeo-geo',
-        mensagem: `Ferramenta AEO/GEO. Site: ${p.siteUrl} | Concorrente: ${p.competitorUrl} | Scores: ${JSON.stringify(p.scores)}`,
+        mensagem: `Ferramenta AEO/GEO. Site: ${p.siteUrl} | Concorrente: ${p.competitorUrl} | Scores: ${JSON.stringify(p.scores)}${traceNote(p.utm)}`,
         page_url: 'https://diagnostico.mudacao.com.br/aeo-geo',
-        ...p.utm,
+        utm_source: p.utm.utm_source,
+        utm_medium: p.utm.utm_medium,
+        utm_campaign: p.utm.utm_campaign,
       }),
     })
     const source = leadSourceFor(p.utm)
@@ -106,7 +116,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: first }, { status: 400 })
   }
   const input = parsed.data
-  const utm = sanitizeUtm(input.utm)
+  const utm = applyReferrerFallback(sanitizeUtm(input.utm))
 
   // Persistente: teto generoso por IP (a ferramenta e usada em sala, mesmo wi-fi) e 3 por dia por e-mail de destino.
   const [byIp, byEmail] = await Promise.all([
