@@ -7,6 +7,7 @@ import { activateJob } from '@/lib/aeo/premium/activate'
 import { premiumEnabled, priceFor, siteBase, stripeConfigured } from '@/lib/aeo/premium/config'
 import { sendInternalAlert } from '@/lib/aeo/premium/email'
 import { createPremiumCheckout } from '@/lib/aeo/premium/stripe'
+import { defaultEngineTier } from '@/lib/aeo/premium/llm'
 import { getStore, newToken } from '@/lib/aeo/premium/store'
 
 export const runtime = 'nodejs'
@@ -106,7 +107,7 @@ export async function POST(req: Request) {
   // Preco decidido so aqui no servidor; codigo invalido segue a preco cheio (nao bloqueia a compra).
   try {
     await store.update(job.id, {
-      state: { answers: {}, pricing: { code: price.code, cents: price.cents, fullCents: price.full } },
+      state: { answers: {}, pricing: { code: price.code, cents: price.cents, fullCents: price.full }, engineTier: defaultEngineTier() },
     })
   } catch (err) {
     console.error('[aeo-premium] gravar pricing no job falhou:', err)

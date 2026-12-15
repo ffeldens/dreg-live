@@ -244,6 +244,12 @@ async function callGemini(model: string, o: CallOpts, search: boolean): Promise<
 export const asTier = (t: unknown): EngineTier => (t === 'robust' ? 'robust' : 'economic')
 
 /**
+ * Tier dos jobs PAGOS criados sem tier explicito (pedido premium e Monitor). Env AEO_DEFAULT_ENGINE_TIER;
+ * ausente ou invalida = 'economic'. O teaser gratuito nao passa por aqui, e o admin com engineTier explicito sempre vence.
+ */
+export const defaultEngineTier = (): EngineTier => asTier(process.env.AEO_DEFAULT_ENGINE_TIER?.trim().toLowerCase())
+
+/**
  * Modelos do tier robusto, todos configuraveis por env (os defaults sao a familia de topo de cada provedor;
  * confira com GET /api/aeo-premium/admin?health=1&tier=robust, que testa cada ID com a key real).
  */

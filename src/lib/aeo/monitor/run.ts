@@ -1,5 +1,6 @@
 import 'server-only'
 import { kick } from '../premium/kick'
+import { defaultEngineTier } from '../premium/llm'
 import { getStore, newToken } from '../premium/store'
 import type { JobRow } from '../premium/types'
 import type { SubscriptionRow } from './types'
@@ -25,6 +26,8 @@ export async function startMonitorRun(sub: SubscriptionRow, kind: RunKind, livem
     report_token: newToken(),
     brand: sub.brand, // a rodada herda a marca da assinatura (ausente = marca da instancia)
   })
+  // Tier efetivo gravado no state (AEO_DEFAULT_ENGINE_TIER; ausente = economic).
+  await store.update(job.id, { state: { answers: {}, engineTier: defaultEngineTier() } })
   const paid = await store.markPaid(job.id, {
     provider: 'monitor',
     subscription_id: sub.id,

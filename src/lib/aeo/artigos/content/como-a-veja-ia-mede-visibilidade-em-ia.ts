@@ -28,11 +28,11 @@ No Relatório Premium, o conjunto tem entre 20 e 22 perguntas por empresa. No te
 
 ## Em quais motores a medição é feita?
 
-Em quatro: ChatGPT (OpenAI), Gemini (Google), Perplexity e Claude (Anthropic). A mesma pergunta é feita nos quatro, porque cada assistente tem seu modelo e seu comportamento, e a marca pode aparecer num e não em outro. Saber em qual aparece, e em qual some, ajuda a decidir o que investigar primeiro. Só Perplexity e Gemini buscam na web ao responder, então só neles "suas fontes" entram na conta.
+Em quatro: ChatGPT (OpenAI), Gemini (Google), Perplexity e Claude (Anthropic). A mesma pergunta é feita nos quatro, porque cada assistente tem seu modelo e seu comportamento, e a marca pode aparecer num e não em outro. Saber em qual aparece, e em qual some, ajuda a decidir o que investigar primeiro. Na medição completa, ChatGPT, Perplexity e Gemini buscam na web; o Claude responde de memória. Só nos motores com busca as fontes citadas entram na conta.
 
 ### Quais versões consultamos?
 
-As perguntas são feitas por API, em versões de custo reduzido de cada fornecedor (hoje: gpt-4.1-mini, Claude Haiku, Gemini Flash e Perplexity Sonar). Os resultados não reproduzem os aplicativos de consumo: o app do ChatGPT, por exemplo, faz busca na web por padrão, o que a versão consultada não faz. Por isso o resultado de uma pergunta no seu celular pode ser diferente do resultado do relatório.
+As perguntas são feitas por API. Na medição completa (relatório pago e Monitor), consultamos versões robustas de cada fornecedor (hoje: GPT-4.1 com busca na web, Claude Sonnet, Gemini Pro e Perplexity Sonar Pro). O Claude responde de memória, sem busca. No teste gratuito, a amostra usa versões de custo reduzido. Mesmo assim, nenhum resultado reproduz os aplicativos de consumo: as consultas não carregam histórico, localização nem preferências de quem pergunta, e por isso o resultado de uma pergunta no seu celular pode ser diferente do resultado do relatório. O relatório declara, na própria medição, qual versão de cada assistente foi consultada e se a busca estava ativa.
 
 ## Como a Veja-IA detecta que a marca foi citada?
 
@@ -43,7 +43,7 @@ A detecção é feita por dois sinais:
 
 Qualquer um dos dois conta como presença. O registro guarda qual dos sinais ocorreu, em qual pergunta e em qual motor.
 
-Atenção: aparecer como fonte não é o mesmo que ser recomendado. Motores que fazem busca na web (como Perplexity e Gemini) citam fontes com mais frequência, então tendem a registrar mais presença. Leia os trechos de resposta no relatório para separar os dois casos.
+Atenção: aparecer como fonte não é o mesmo que ser recomendado. Motores que fazem busca na web (como ChatGPT, Perplexity e Gemini na medição completa) citam fontes com mais frequência, então tendem a registrar mais presença. Leia os trechos de resposta no relatório para separar os dois casos.
 
 Detectamos a marca pelo nome e pelo endereço do site, ignorando termos genéricos e nomes muito curtos para reduzir falsos positivos. A detecção por nome é literal: ela não distingue a sua marca de outra empresa, produto ou palavra com o mesmo nome. Se o nome da sua marca é comum, trate a presença por nome com cautela e confira os trechos de resposta no relatório.
 
