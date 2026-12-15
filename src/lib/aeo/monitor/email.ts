@@ -1,3 +1,4 @@
+import { replyToField } from '../reply-to'
 import 'server-only'
 import { Resend } from 'resend'
 import { sendPremiumReportEmail } from '../premium/email'
@@ -79,6 +80,7 @@ export async function sendMonitorReportEmail(job: JobRow): Promise<{ ok: boolean
       }),
       text: renderMonitorText({ ...pref, reportUrl: url, pdfUrl }),
       ...(pdf ? { attachments: [{ filename: pdfFilename(job.report.host), content: pdf }] } : {}),
+      ...replyToField(),
     })
     if (error) return { ok: false, error: error.message }
     return { ok: true, id: data?.id, pdf: !!pdf, alert: comparison.overtakes.length > 0 }

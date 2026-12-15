@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { asBrand } from '@/lib/aeo/brand-db'
 import { getMonitorStore } from '@/lib/aeo/monitor/store'
 import { buildDashboard, buildMonitorDashboard } from '@/lib/aeo/premium/dashboard'
 import { activateJob } from '@/lib/aeo/premium/activate'
@@ -31,11 +32,29 @@ export async function GET(req: Request) {
   // ?dashboard=1: agregados do painel /aeo-geo/admin em uma chamada (so leitura, sem custo de API).
   if (url.searchParams.get('dashboard') === '1') {
     const now = new Date()
-    const [rows, leads] = await Promise.all([store.statsRows(), store.leadStats(new Date(now.getTime() - 32 * 86_400_000).toISOString())])
+    // ?brand=salesclub|vejaia filtra o painel por marca; ausente = todas (rotulado no painel). Linhas antigas = salesclub.
+    const bq = url.searchParams.get('brand')
+    const scope: 'all' | 'salesclub' | 'vejaia' = bq === 'salesclub' || bq === 'vejaia' ? bq : 'all'
+    const [allRows, leads] = await Promise.all([
+      store.statsRows(),
+      store.leadStats(new Date(now.getTime() - 32 * 86_400_000).toISOString(), scope === 'all' ? undefined : scope),
+    ])
+    const rows = scope === 'all' ? allRows : allRows.filter((r) => asBrand(r.brand) === scope)
+    const byBrand = { salesclub: { jobs: 0, done: 0 }, vejaia: { jobs: 0, done: 0 } }
+    for (const r of allRows) {
+      const b = byBrand[asBrand(r.brand)]
+      b.jobs++
+      if (r.status === 'done') b.done++
+    }
     // Tabela do Monitor ausente (migration 0008 nao rodou) nao derruba o painel do premium.
-    const monitor = await getMonitorStore().list().then((subs) => buildMonitorDashboard(subs, rows, now)).catch(() => null)
+    const monitor = await getMonitorStore()
+      .list()
+      .then((subs) => buildMonitorDashboard(scope === 'all' ? subs : subs.filter((s) => asBrand(s.brand) === scope), rows, now))
+      .catch(() => null)
     return NextResponse.json({
       ...buildDashboard(rows, leads.dates, now, leads.total),
+      scope,
+      byBrand,
       monitor,
       anthropicAdminKeyConfigured: !!(process.env.ANTHROPIC_ADMIN_KEY || '').trim(),
     }, { headers: { 'Cache-Control': 'no-store' } })

@@ -31,6 +31,8 @@ export interface StatRow {
   /** gravado na ativacao: provider 'stripe' (webhook, com amount_total), 'admin' (mark_paid) ou 'promo' (codigo de preco 0). */
   payment_ref: { provider?: string; amount_total?: number | null; subscription_id?: string; livemode?: boolean } | null
   pricing: { code: string | null; cents: number; fullCents: number } | null
+  /** marca do job (migracao 0010); linhas antigas = 'salesclub' */
+  brand?: 'salesclub' | 'vejaia'
 }
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)

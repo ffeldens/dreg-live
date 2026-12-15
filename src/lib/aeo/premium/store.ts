@@ -1,6 +1,8 @@
 import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { getSupabaseAdminClient } from '@/lib/supabase/admin'
+import type { BrandId } from '../brand'
+import { asBrand, brandFilter, DEFAULT_BRAND, instanceBrand, isMissingBrandColumn, rowBrand } from '../brand-db'
 import type { StatRow } from './dashboard'
 import type { RoundRow } from '../monitor/types'
 import type { JobRow, NewJob } from './types'
@@ -18,7 +20,8 @@ export interface JobStore {
   markPaid(id: string, paymentRef: Record<string, unknown>): Promise<JobRow | null>
   /** Atomico: pega o lock de execucao. Retorna null se ocupado/inexistente/nao executavel. */
   claim(id: string, lockMs: number): Promise<JobRow | null>
-  nextRunnableId(): Promise<string | null>
+  /** Proximo job executavel DA MARCA informada (padrao: a desta instancia). Jobs antigos sem marca = 'salesclub'. */
+  nextRunnableId(brand?: BrandId): Promise<string | null>
   /** Registra evento do webhook. false = ja visto (duplicado). */
   recordEvent(id: string, ev: { type: string; jobId?: string | null; outcome?: string; payload?: unknown }): Promise<boolean>
   list(limit: number): Promise<JobRow[]>
@@ -27,7 +30,7 @@ export interface JobStore {
   /** Todos os jobs em linhas enxutas (sem state/report), para o painel admin. */
   statsRows(): Promise<StatRow[]>
   /** created_at dos leads free (aeo_leads) desde `sinceIso` + total historico. */
-  leadStats(sinceIso: string): Promise<{ dates: string[]; total: number }>
+  leadStats(sinceIso: string, brand?: BrandId): Promise<{ dates: string[]; total: number }>
   /** Rodadas do Monitor de uma assinatura (jobs com payment_ref.subscription_id), da mais antiga a mais nova. */
   listRounds(subscriptionId: string): Promise<RoundRow[]>
 }
@@ -40,7 +43,14 @@ class SupabaseStore implements JobStore {
   private db = () => getSupabaseAdminClient()
 
   async create(input: NewJob): Promise<JobRow> {
-    const { data, error } = await this.db().from('aeo_premium_jobs').insert(input).select().single()
+    const row = { ...input, brand: input.brand ?? instanceBrand() }
+    let { data, error } = await this.db().from('aeo_premium_jobs').insert(row).select().single()
+    if (isMissingBrandColumn(error)) {
+      // Migracao 0010 ainda nao rodou: grava como antes (sem a coluna).
+      const { brand: _drop, ...legacy } = row
+      void _drop
+      ;({ data, error } = await this.db().from('aeo_premium_jobs').insert(legacy).select().single())
+    }
     if (error) throw new Error(`aeo_premium_jobs insert: ${error.message}`)
     return data as JobRow
   }
@@ -86,14 +96,21 @@ class SupabaseStore implements JobStore {
     if (error) throw new Error(error.message)
     return (data as JobRow) ?? null
   }
-  async nextRunnableId() {
-    const { data, error } = await this.db()
-      .from('aeo_premium_jobs')
-      .select('id')
-      .in('status', ['paid', 'processing'])
-      .or(`locked_until.is.null,locked_until.lt.${new Date().toISOString()}`)
-      .order('created_at', { ascending: true })
-      .limit(1)
+  async nextRunnableId(brand: BrandId = instanceBrand()) {
+    const q = () =>
+      this.db()
+        .from('aeo_premium_jobs')
+        .select('id')
+        .in('status', ['paid', 'processing'])
+        .or(`locked_until.is.null,locked_until.lt.${new Date().toISOString()}`)
+        .order('created_at', { ascending: true })
+        .limit(1)
+    let { data, error } = await brandFilter(q(), brand)
+    if (isMissingBrandColumn(error)) {
+      // Sem a coluna (0010 pendente) so existe a marca historica: o Sales Club processa como sempre; a Veja-IA nao pega nada.
+      if (brand !== DEFAULT_BRAND) return null
+      ;({ data, error } = await q())
+    }
     if (error) throw new Error(error.message)
     return (data?.[0]?.id as string) ?? null
   }
@@ -118,27 +135,42 @@ class SupabaseStore implements JobStore {
   }
   async statsRows() {
     const out: StatRow[] = []
+    const cols = 'id,created_at,updated_at,status,stage,company,site_url,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,paid_at,finished_at,report_token,payment_ref,pricing:state->pricing'
+    let withBrand = true
     // PostgREST limita a resposta (1000 linhas): pagina ate acabar.
     for (let from = 0; from < 20_000; from += 1000) {
-      const { data, error } = await this.db()
+      let { data, error } = await this.db()
         .from('aeo_premium_jobs')
-        .select(
-          'id,created_at,updated_at,status,stage,company,site_url,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,paid_at,finished_at,report_token,payment_ref,pricing:state->pricing',
-        )
+        .select((withBrand ? `${cols},brand` : cols) as '*')
         .order('created_at', { ascending: true })
         .range(from, from + 999)
+      if (withBrand && isMissingBrandColumn(error)) {
+        withBrand = false // 0010 pendente: todos os jobs sao 'salesclub'
+        ;({ data, error } = await this.db().from('aeo_premium_jobs').select(cols as '*').order('created_at', { ascending: true }).range(from, from + 999))
+      }
       if (error) throw new Error(error.message)
-      out.push(...((data ?? []) as unknown as StatRow[]))
+      out.push(...((data ?? []) as unknown as StatRow[]).map((r) => ({ ...r, brand: rowBrand(r) })))
       if (!data || data.length < 1000) break
     }
     return out
   }
-  async leadStats(sinceIso: string) {
+  async leadStats(sinceIso: string, brand?: BrandId) {
     const db = this.db()
-    const [recent, total] = await Promise.all([
-      db.from('aeo_leads').select('created_at').gte('created_at', sinceIso).order('created_at', { ascending: false }).limit(5000),
-      db.from('aeo_leads').select('id', { count: 'exact', head: true }),
-    ])
+    const run = (filter: boolean) => {
+      let a = db.from('aeo_leads').select('created_at').gte('created_at', sinceIso).order('created_at', { ascending: false }).limit(5000)
+      let b = db.from('aeo_leads').select('id', { count: 'exact', head: true })
+      if (filter && brand) {
+        a = brandFilter(a, brand)
+        b = brandFilter(b, brand)
+      }
+      return Promise.all([a, b])
+    }
+    let [recent, total] = await run(true)
+    if (isMissingBrandColumn(recent.error) || isMissingBrandColumn(total.error)) {
+      // 0010 pendente: leads sao todos 'salesclub'.
+      if (brand && brand !== DEFAULT_BRAND) return { dates: [], total: 0 }
+      ;[recent, total] = await run(false)
+    }
     if (recent.error) throw new Error(recent.error.message)
     return { dates: (recent.data ?? []).map((r) => r.created_at as string), total: total.count ?? 0 }
   }
@@ -164,15 +196,12 @@ class SupabaseStore implements JobStore {
     }))
   }
   async list(limit: number) {
-    const { data, error } = await this.db()
-      .from('aeo_premium_jobs')
-      .select(
-        'id,created_at,status,stage,name,company,email,site_url,competitor_urls,progress_done,progress_total,progress_label,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,email_sent_at,report_token,pricing:state->pricing',
-      )
-      .order('created_at', { ascending: false })
-      .limit(limit)
+    const cols = 'id,created_at,status,stage,name,company,email,site_url,competitor_urls,progress_done,progress_total,progress_label,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,email_sent_at,report_token,pricing:state->pricing'
+    const q = (c: string) => this.db().from('aeo_premium_jobs').select(c as '*').order('created_at', { ascending: false }).limit(limit)
+    let { data, error } = await q(`${cols},brand`)
+    if (isMissingBrandColumn(error)) ({ data, error } = await q(cols))
     if (error) throw new Error(error.message)
-    return (data ?? []) as unknown as JobRow[]
+    return ((data ?? []) as unknown as JobRow[]).map((r) => ({ ...r, brand: rowBrand(r) }))
   }
 }
 
@@ -190,7 +219,7 @@ class MemoryStore implements JobStore {
     const now = new Date().toISOString()
     const row: JobRow = {
       id: crypto.randomUUID(), created_at: now, updated_at: now, status: 'pending_payment', stage: 'extract',
-      ...input, paid_at: null, payment_ref: null, lead_posted_at: null, locked_until: null, attempts: 0,
+      ...input, brand: input.brand ?? instanceBrand(), paid_at: null, payment_ref: null, lead_posted_at: null, locked_until: null, attempts: 0,
       progress_done: 0, progress_total: 0, progress_label: null, engines: [], state: { answers: {} }, report: null,
       error: null, tokens_in: 0, tokens_out: 0, cost_usd: 0, cost_brl: 0, usage_by_stage: {},
       email_sent_at: null, email_id: null, finished_at: null,
@@ -223,8 +252,9 @@ class MemoryStore implements JobStore {
     Object.assign(r, { status: 'processing', locked_until: new Date(Date.now() + lockMs).toISOString() })
     return structuredClone(r)
   }
-  async nextRunnableId() {
+  async nextRunnableId(brand: BrandId = instanceBrand()) {
     for (const r of mem().jobs.values()) {
+      if (rowBrand(r) !== asBrand(brand)) continue
       if (['paid', 'processing'].includes(r.status) && (!r.locked_until || new Date(r.locked_until).getTime() <= Date.now())) return r.id
     }
     return null
@@ -238,7 +268,7 @@ class MemoryStore implements JobStore {
     return [...mem().jobs.values()].filter((r) => r.email === email.toLowerCase() && r.state.pricing?.cents === 0).length
   }
   async statsRows() {
-    return [...mem().jobs.values()].map((r) => ({ ...structuredClone(r), pricing: r.state.pricing ?? null }) as unknown as StatRow)
+    return [...mem().jobs.values()].map((r) => ({ ...structuredClone(r), brand: rowBrand(r), pricing: r.state.pricing ?? null }) as unknown as StatRow)
   }
   async leadStats() {
     return { dates: [], total: 0 }

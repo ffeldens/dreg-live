@@ -1,4 +1,5 @@
 import 'server-only'
+import { brandId } from '../brand'
 import { siteBase } from '../premium/config'
 import { getStripe } from '../premium/stripe'
 import { formatBRL } from '../premium/config'
@@ -29,6 +30,8 @@ export function orderMetadata(o: MonitorOrder): Record<string, string> {
     competitors: o.competitors.join(','),
     pitch: o.pitch ?? '',
     lgpd: '1',
+    // So marcas novas levam a tag: Sales Club segue com a metadata historica, e o webhook le ausente como 'salesclub'.
+    ...(brandId() !== 'salesclub' ? { brand: brandId() } : {}),
   }
 }
 

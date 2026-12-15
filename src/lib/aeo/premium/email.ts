@@ -1,3 +1,4 @@
+import { replyToField } from '../reply-to'
 import 'server-only'
 import { Resend } from 'resend'
 import { REPORT_CC, reportPdfUrl, reportUrl } from './config'
@@ -37,6 +38,7 @@ export async function sendPremiumReportEmail(job: JobRow): Promise<{ ok: boolean
       html: renderReport(job.report, { variant: 'email', name: job.name, reportUrl: url, pdfUrl }),
       text: renderReportText(job.report, job.name, url, pdfUrl),
       ...(pdf ? { attachments: [{ filename: pdfFilename(job.report.host), content: pdf }] } : {}),
+      ...replyToField(),
     })
     if (error) return { ok: false, error: error.message }
     return { ok: true, id: data?.id, pdf: !!pdf }
@@ -63,6 +65,7 @@ export async function sendCustomerFailureEmail(job: JobRow): Promise<void> {
         '',
         `${getBrand().name} · ${getBrand().siteUrl}`,
       ].join('\n'),
+      ...replyToField(),
     })
   } catch (err) {
     console.error('[aeo-premium] e-mail de falha ao cliente falhou:', err)
@@ -77,6 +80,7 @@ export async function sendInternalAlert(subject: string, lines: string[]): Promi
       to: REPORT_CC,
       subject: `[AEO Premium] ${subject}`,
       text: lines.join('\n'),
+      ...replyToField(),
     })
   } catch (err) {
     console.error('[aeo-premium] alerta interno falhou:', err)

@@ -3,7 +3,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Dashboard, MonitorDashboard } from '@/lib/aeo/premium/dashboard'
 
-type Data = Dashboard & { anthropicAdminKeyConfigured: boolean; monitor?: MonitorDashboard | null }
+type Scope = 'all' | 'salesclub' | 'vejaia'
+type Data = Dashboard & {
+  anthropicAdminKeyConfigured: boolean
+  monitor?: MonitorDashboard | null
+  scope?: Scope
+  byBrand?: Record<'salesclub' | 'vejaia', { jobs: number; done: number }>
+}
+const SCOPES: { id: Scope; label: string }[] = [
+  { id: 'all', label: 'Todas as marcas' },
+  { id: 'salesclub', label: 'Sales Club' },
+  { id: 'vejaia', label: 'Veja-IA' },
+]
 interface Health {
   ok: boolean
   engines: { engine: string; model: string; configured: boolean; ok: boolean; ms?: number; error?: string }[]
@@ -77,6 +88,7 @@ export function AeoAdminDashboard() {
   const [busy, setBusy] = useState(false)
   const [healthBusy, setHealthBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [scope, setScope] = useState<Scope>('all')
 
   const api = useCallback(async (t: string, query: string) => {
     const res = await fetch(`/api/aeo-premium/admin?${query}`, { headers: { Authorization: `Bearer ${t}` }, cache: 'no-store' })
@@ -86,11 +98,12 @@ export function AeoAdminDashboard() {
   }, [])
 
   const load = useCallback(
-    async (t: string) => {
+    async (t: string, sc: Scope = 'all') => {
       setBusy(true)
       setError(null)
       try {
-        setData(await api(t, 'dashboard=1'))
+        setData(await api(t, `dashboard=1&brand=${sc}`))
+        setScope(sc)
         setToken(t)
         sessionStorage.setItem(KEY, t)
       } catch (e) {
@@ -163,11 +176,23 @@ export function AeoAdminDashboard() {
           <p className="text-xs text-mute">Atualizado em {dt(data.generatedAt)}. Datas no horário de Brasília.</p>
         </div>
         <div className="flex gap-2">
-          <button className="btn-secondary !px-4 !py-2" onClick={() => void load(token)} disabled={busy}>{busy ? 'Atualizando...' : 'Atualizar'}</button>
+          <button className="btn-secondary !px-4 !py-2" onClick={() => void load(token, scope)} disabled={busy}>{busy ? 'Atualizando...' : 'Atualizar'}</button>
           <button className="btn-secondary !px-4 !py-2" onClick={logout}>Sair</button>
         </div>
       </header>
       {error && <p className="text-sm text-brand-vivid" role="alert">{error}</p>}
+
+      <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Marca">
+        {SCOPES.map((o) => (
+          <button key={o.id} className={scope === o.id ? 'btn-primary !px-3 !py-1.5' : 'btn-secondary !px-3 !py-1.5'} onClick={() => void load(token, o.id)} disabled={busy} aria-pressed={scope === o.id}>
+            {o.label}
+          </button>
+        ))}
+        <span className="text-xs text-mute">
+          Mostrando: <b className="text-paper">{SCOPES.find((o) => o.id === scope)!.label}</b>
+          {data.byBrand && ` · pedidos: Sales Club ${data.byBrand.salesclub.jobs} (${data.byBrand.salesclub.done} concluídos), Veja-IA ${data.byBrand.vejaia.jobs} (${data.byBrand.vejaia.done} concluídos)`}
+        </span>
+      </div>
 
       <Card title="Pedidos e receita" note="Receita Stripe = só jobs ativados pelo webhook do Stripe. Cortesias (código de preço 0, liberação manual pelo admin) não são receita. Margem = receita Stripe menos o custo de API de todos os jobs (inclui cortesias e falhos); não desconta taxas do Stripe nem impostos.">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

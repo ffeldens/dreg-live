@@ -1,3 +1,4 @@
+import type { BrandId } from '../brand'
 import type { SiteReport } from '../scoring'
 
 export type JobStatus = 'pending_payment' | 'paid' | 'processing' | 'done' | 'failed'
@@ -111,12 +112,14 @@ export interface JobRow {
   email_sent_at: string | null
   email_id: string | null
   finished_at: string | null
+  /** Marca que criou o job (migracao 0010). Ausente antes da migracao = 'salesclub'. */
+  brand?: BrandId
 }
 
 export type NewJob = Pick<
   JobRow,
   'name' | 'company' | 'email' | 'whatsapp' | 'site_url' | 'competitor_urls' | 'pitch' | 'lgpd' | 'report_token'
->
+> & { /** padrao: a marca da instancia */ brand?: BrandId }
 
 // ------------------------------------------------------------- relatorio
 

@@ -38,7 +38,8 @@ export const flag = (name: string, d: boolean): boolean => {
 /**
  * Desliga os dois crons deste projeto (AEO_CRON_DISABLED=1). Dois projetos Vercel (dreg-live e veja-ia) compartilham o
  * Supabase: se os dois rodassem o cron, cada um poderia pegar jobs do outro e mandar e-mail com a marca errada.
- * Ate a F5 (coluna brand nos jobs), so o projeto dreg-live resgata jobs.
+ * Desde a F5 (coluna brand, migracao 0010) a fila e o cron filtram pela marca da instancia, entao depois de rodar o
+ * SQL 0010 os dois projetos podem rodar cron. Antes da 0010, manter desligado no veja-ia.
  */
 export const cronDisabled = () => flag('AEO_CRON_DISABLED', false)
 

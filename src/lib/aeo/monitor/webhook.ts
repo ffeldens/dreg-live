@@ -1,4 +1,5 @@
 import 'server-only'
+import { asBrand } from '../brand-db'
 import type Stripe from 'stripe'
 import { sendInternalAlert } from '../premium/email'
 import { getStore, newToken } from '../premium/store'
@@ -98,6 +99,7 @@ async function onCheckout(event: Stripe.Event): Promise<MonitorOutcome> {
     last_job_id: null,
     cancel_at: null,
     canceled_at: null,
+    brand: asBrand(m.brand), // metadata sem marca (pedidos do Sales Club e antigos) = 'salesclub'
   })
 
   // Primeira medicao imediata. Reentrega do Stripe (created=false) so refaz se a primeira falhou antes de gravar o job.

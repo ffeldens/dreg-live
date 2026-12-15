@@ -1,3 +1,4 @@
+import { replyToField } from './reply-to'
 import 'server-only'
 import { Resend } from 'resend'
 import { getBrand, logoImgHtml, pal } from './brand'
@@ -364,6 +365,7 @@ export async function sendAeoEmail(
       subject: buildAeoSubject(input.mine),
       html: buildAeoHtml(input),
       text: buildAeoText(input),
+      ...replyToField(),
     })
     if (error) {
       console.error('[aeo-geo] Resend retornou erro:', error)

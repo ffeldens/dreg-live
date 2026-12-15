@@ -1,3 +1,4 @@
+import type { BrandId } from '../brand'
 import type { JobStatus, ReportData } from '../premium/types'
 import type { PlanInterval } from './config'
 
@@ -28,6 +29,8 @@ export interface SubscriptionRow {
   /** fim agendado (cancelar no fim do periodo); a assinatura segue ativa ate la */
   cancel_at: string | null
   canceled_at: string | null
+  /** Marca da assinatura (migracao 0010). Ausente antes da migracao = 'salesclub'. */
+  brand?: BrandId
 }
 
 export type NewSubscription = Omit<SubscriptionRow, 'id' | 'created_at' | 'updated_at'>

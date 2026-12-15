@@ -1,4 +1,5 @@
 import 'server-only'
+import { instanceBrand, rowBrand } from '../brand-db'
 import { z } from 'zod'
 import { analyzeSite } from '../analyze'
 import { scoreSite, type SiteReport } from '../scoring'
@@ -401,6 +402,13 @@ async function fail(job: JobRow, reason: string) {
 /** Executa um lote do job (ate ~54s) e devolve se terminou. */
 export async function processJob(jobId: string): Promise<RunResult> {
   const store = getStore()
+  // Defesa em profundidade (F5): relatorio, e-mail e PDF saem com a marca DA INSTANCIA; job de outra marca fica
+  // para o deployment dono dele (o filtro da fila ja garante; isto cobre kick/admin por id).
+  const owner = await store.get(jobId)
+  if (owner && rowBrand(owner) !== instanceBrand()) {
+    console.error(`[aeo-premium] job ${jobId} e da marca ${rowBrand(owner)}; esta instancia e ${instanceBrand()}. Ignorado.`)
+    return { done: false, status: owner.status, idle: true }
+  }
   const job = await store.claim(jobId, LOCK_MS)
   if (!job) return { done: false, status: 'processing', idle: true }
   const t0 = Date.now()

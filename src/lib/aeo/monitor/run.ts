@@ -23,6 +23,7 @@ export async function startMonitorRun(sub: SubscriptionRow, kind: RunKind, livem
     pitch: sub.pitch,
     lgpd: true,
     report_token: newToken(),
+    brand: sub.brand, // a rodada herda a marca da assinatura (ausente = marca da instancia)
   })
   const paid = await store.markPaid(job.id, {
     provider: 'monitor',
