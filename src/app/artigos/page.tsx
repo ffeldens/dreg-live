@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { BrandFooter } from '@/components/aeo/BrandFooter'
 import { BrandMark } from '@/components/aeo/BrandMark'
@@ -58,7 +59,7 @@ export default function ArtigosPage() {
       <BrandMark />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
       <header className={`${wrap} pb-6 pt-8`}>
-        <nav aria-label="Trilha" className="mb-4 text-xs text-mute"><a className="underline" href="/">{b.name}</a> / Artigos</nav>
+        <nav aria-label="Trilha" className="mb-4 text-xs text-mute"><Link className="underline" href="/" prefetch={false}>{b.name}</Link> / Artigos</nav>
         <h1 className="mb-3 text-3xl font-bold leading-tight text-paper-pure sm:text-4xl">Artigos sobre AEO e GEO</h1>
         <p className="text-base text-paper/90">{DESCRIPTION}</p>
       </header>
@@ -66,7 +67,7 @@ export default function ArtigosPage() {
         <ul className="flex flex-col gap-4">
           {list.map((a) => (
             <li key={a.slug} className="rounded-lg border border-ink-line bg-ink-card p-5">
-              <h2 className="mb-2 text-lg font-bold text-paper-pure"><a className="underline" href={artigoPath(a.slug)}>{a.title}</a></h2>
+              <h2 className="mb-2 text-lg font-bold text-paper-pure"><Link className="underline" href={artigoPath(a.slug)}>{a.title}</Link></h2>
               <p className="mb-2 text-sm text-paper/80">{a.description}</p>
               <p className="text-xs text-mute">Publicado em <time dateTime={a.datePublished}>{fmtDate(a.datePublished)}</time></p>
             </li>

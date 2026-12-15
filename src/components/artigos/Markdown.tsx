@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { ReactNode } from 'react'
 import type { Block, Inline } from '@/lib/aeo/artigos/markdown'
 
@@ -8,7 +9,13 @@ function inline(nodes: Inline[]): ReactNode[] {
       case 'strong': return <b key={i} className="text-paper-pure">{inline(n.c)}</b>
       case 'em': return <em key={i}>{inline(n.c)}</em>
       case 'code': return <code key={i} className="rounded bg-ink-card px-1 py-0.5 text-[0.9em]">{n.v}</code>
-      case 'link': return <a key={i} className="font-semibold text-brand-vivid underline" href={n.href}>{inline(n.c)}</a>
+      case 'link': {
+        const cls = 'font-semibold text-brand-vivid underline'
+        // Interno: next/link (a raiz e um rewrite da Veja-IA, entao sem prefetch). Externo e .md: <a> comum.
+        return n.href.startsWith('/') && !n.href.endsWith('.md')
+          ? <Link key={i} className={cls} href={n.href} prefetch={false}>{inline(n.c)}</Link>
+          : <a key={i} className={cls} href={n.href}>{inline(n.c)}</a>
+      }
     }
   })
 }

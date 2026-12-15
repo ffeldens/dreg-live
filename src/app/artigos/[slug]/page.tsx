@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { BrandFooter } from '@/components/aeo/BrandFooter'
 import { BrandMark } from '@/components/aeo/BrandMark'
@@ -87,7 +88,7 @@ export default async function ArtigoPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
       <article className={`${wrap} pb-10 pt-8`}>
         <nav aria-label="Trilha" className="mb-4 text-xs text-mute">
-          <a className="underline" href="/">{b.name}</a> / <a className="underline" href="/artigos">Artigos</a>
+          <Link className="underline" href="/" prefetch={false}>{b.name}</Link> / <Link className="underline" href="/artigos">Artigos</Link>
         </nav>
         <header className="mb-8">
           <h1 className="mb-3 text-3xl font-bold leading-tight text-paper-pure sm:text-4xl">{a.title}</h1>
@@ -100,8 +101,8 @@ export default async function ArtigoPage({ params }: Props) {
         <aside className="mt-10 rounded-lg border border-ink-line bg-ink-card p-5">
           <p className="mb-3 text-sm font-bold text-paper-pure">Veja se a sua empresa aparece nas respostas das IAs</p>
           <div className="flex flex-wrap gap-3">
-            <a className="btn-primary" href="/">Fazer o teste grátis</a>
-            {monitorEnabled() && <a className="btn-secondary" href="/aeo-geo/monitor">Conhecer o Monitor AEO e GEO</a>}
+            <Link className="btn-primary" href="/" prefetch={false}>Fazer o teste grátis</Link>
+            {monitorEnabled() && <Link className="btn-secondary" href="/aeo-geo/monitor">Conhecer o Monitor AEO e GEO</Link>}
           </div>
         </aside>
         <p className="mt-6 text-xs text-mute"><a className="underline" href={`/artigos/${a.slug}.md`}>Versão em Markdown deste artigo</a></p>
