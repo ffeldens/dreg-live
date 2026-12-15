@@ -53,11 +53,11 @@ describe('artigos: conteudo', () => {
     expect(internalLinks(getArtigo('o-que-e-aeo-e-geo')!.markdown)).toContain('/artigos/como-as-ias-escolhem-quais-marcas-citar')
   })
 
-  it('FAQ extraida de cada artigo (5 perguntas) e HTML renderizado sem travessao', () => {
+  it('FAQ extraida de cada artigo (5 ou mais perguntas) e HTML renderizado sem travessao', () => {
     for (const a of ARTIGOS) {
       const blocks = parseMarkdown(a.markdown)
       const faq = extractFaq(blocks)
-      expect(faq.length).toBe(5)
+      expect(faq.length).toBeGreaterThanOrEqual(5)
       for (const f of faq) { expect(f.q.endsWith('?')).toBe(true); expect(f.a.length).toBeGreaterThan(20) }
       const html = renderToStaticMarkup(createElement(Markdown, { blocks }))
       expect(html).not.toMatch(DASH)

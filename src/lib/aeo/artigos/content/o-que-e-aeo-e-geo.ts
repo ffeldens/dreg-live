@@ -108,7 +108,7 @@ Varia conforme o motor e conforme a mudança. Alguns assistentes consultam a int
 
 ### Como faço o primeiro teste?
 
-Faça o teste gratuito da Veja-IA: uma avaliação técnica preliminar do seu site e uma mini-sonda nas respostas das IAs, sem custo.
+Faça o teste gratuito da Veja-IA: uma avaliação técnica preliminar do seu site e uma amostra real em dois assistentes de IA, sem custo. O relatório completo cobre os quatro.
 
 ## Descubra se a sua empresa aparece
 

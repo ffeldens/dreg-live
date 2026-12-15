@@ -2,15 +2,16 @@ import { brandId } from '../brand'
 import { siteBase } from '../premium/config'
 import { ARTIGO_AEO_GEO } from './content/o-que-e-aeo-e-geo'
 import { ARTIGO_COMO_IAS_ESCOLHEM } from './content/como-as-ias-escolhem-quais-marcas-citar'
+import { ARTIGO_METODOLOGIA } from './content/como-a-veja-ia-mede-visibilidade-em-ia'
 import type { Artigo } from './types'
 
 export type { Artigo } from './types'
 
 /**
  * Secao /artigos do vejaia.com.br. Ordem = mais recente primeiro; empate, a ordem do array.
- * O artigo de metodologia (3) entra aqui quando sair do red team: basta criar content/<slug>.ts e listar.
+ * Novo artigo: criar content/<slug>.ts e listar aqui.
  */
-export const ARTIGOS: Artigo[] = [ARTIGO_AEO_GEO, ARTIGO_COMO_IAS_ESCOLHEM]
+export const ARTIGOS: Artigo[] = [ARTIGO_AEO_GEO, ARTIGO_COMO_IAS_ESCOLHEM, ARTIGO_METODOLOGIA]
 
 /** So a Veja-IA tem artigos: na marca salesclub toda rota /artigos responde 404. */
 export const artigosEnabled = (): boolean => brandId() === 'vejaia'
