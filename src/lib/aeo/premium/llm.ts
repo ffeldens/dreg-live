@@ -257,7 +257,7 @@ export const ROBUST_MODELS = {
   chatgpt: () => process.env.AEO_OPENAI_MODEL_ROBUST || 'gpt-4.1',
   perplexity: () => process.env.AEO_PERPLEXITY_MODEL_ROBUST || 'sonar-pro',
   claude: () => process.env.AEO_ANTHROPIC_MODEL_ROBUST || 'claude-sonnet-5-5',
-  gemini: () => process.env.AEO_GEMINI_MODEL_ROBUST || 'gemini-3.5-pro',
+  gemini: () => process.env.AEO_GEMINI_MODEL_ROBUST || 'gemini-pro-latest',
 }
 
 /**

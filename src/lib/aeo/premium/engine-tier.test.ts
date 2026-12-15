@@ -53,7 +53,7 @@ describe('tier de motores: modelos', () => {
 
   it('robust usa gpt-4.1 com busca web, sonar-pro, claude-sonnet-5-5 e gemini pro', () => {
     expect(brief(enabledEngines('robust'))).toEqual({
-      chatgpt: ['gpt-4.1', true], perplexity: ['sonar-pro', true], claude: ['claude-sonnet-5-5', false], gemini: ['gemini-3.5-pro', true],
+      chatgpt: ['gpt-4.1', true], perplexity: ['sonar-pro', true], claude: ['claude-sonnet-5-5', false], gemini: ['gemini-pro-latest', true],
     })
   })
 
@@ -115,9 +115,9 @@ describe('tier de motores: pipeline e custo (mock, memoria)', () => {
     const rob = await run('robust')
     expect(rob.status).toBe('done')
     expect(rob.state.engineTier).toBe('robust')
-    expect(rob.state.engines!.map((e) => e.model)).toEqual(['gpt-4.1', 'sonar-pro', 'claude-sonnet-5-5', 'gemini-3.5-pro'])
+    expect(rob.state.engines!.map((e) => e.model)).toEqual(['gpt-4.1', 'sonar-pro', 'claude-sonnet-5-5', 'gemini-pro-latest'])
     expect(rob.state.engines!.find((e) => e.id === 'chatgpt')!.search).toBe(true)
-    expect(rob.report!.engines.map((e) => e.model)).toEqual(['gpt-4.1', 'sonar-pro', 'claude-sonnet-5-5', 'gemini-3.5-pro'])
+    expect(rob.report!.engines.map((e) => e.model)).toEqual(['gpt-4.1', 'sonar-pro', 'claude-sonnet-5-5', 'gemini-pro-latest'])
   })
 
   it('custo registrado por tier: mesmas chamadas, robust custa mais e fica em cost_usd/tokens/usage_by_stage', async () => {
@@ -178,7 +178,7 @@ describe('tier de motores: admin', () => {
     for (const k of KEYS) delete process.env[k]
     const j = (await (await get('health=1&tier=robust')).json()) as { engines: { engine: string; model: string }[] }
     expect(Object.fromEntries(j.engines.map((e) => [e.engine, e.model]))).toEqual({
-      chatgpt: 'gpt-4.1', perplexity: 'sonar-pro', claude: 'claude-sonnet-5-5', gemini: 'gemini-3.5-pro',
+      chatgpt: 'gpt-4.1', perplexity: 'sonar-pro', claude: 'claude-sonnet-5-5', gemini: 'gemini-pro-latest',
     })
   })
 })
