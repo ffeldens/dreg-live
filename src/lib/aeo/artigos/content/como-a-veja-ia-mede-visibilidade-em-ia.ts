@@ -22,6 +22,8 @@ As perguntas não são copiadas de uma lista genérica. São geradas por IA a pa
 
 O resultado são perguntas sem o nome da empresa. Isso é essencial. Perguntar pelo nome da marca só confirma que o assistente conhece a marca. O que interessa saber é se ela surge quando o comprador ainda não sabe que ela existe.
 
+Além dessas, a medição faz algumas perguntas diretas sobre cada marca, por exemplo se ela faz um bom trabalho na categoria. Essas respostas alimentam a seção sobre o que as IAs dizem das marcas e a leitura de sentimento, e ficam fora do placar de presença.
+
 No Relatório Premium, o conjunto tem entre 20 e 22 perguntas por empresa. No teste gratuito, a sonda é menor e serve como amostra.
 
 ## Em quais motores a medição é feita?
