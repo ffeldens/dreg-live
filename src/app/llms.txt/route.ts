@@ -2,6 +2,7 @@ import { formatBRL, premiumEnabled, premiumPriceCents, siteBase } from '@/lib/ae
 import { getBrand } from '@/lib/aeo/brand'
 import { monitorEnabled } from '@/lib/aeo/monitor/config'
 import { MONITOR_DESCRIPTION, monitorPrice } from '@/lib/aeo/monitor/content'
+import { ARTIGOS, artigoMdUrl, artigosEnabled, artigosIndexUrl, artigoUrl } from '@/lib/aeo/artigos'
 
 export const runtime = 'nodejs'
 
@@ -11,6 +12,10 @@ export function GET() {
   const brand = getBrand()
   const premium = premiumEnabled()
   const monitor = monitorEnabled()
+  // Veja-IA: lista os artigos (e o espelho .md de cada um). Sales Club: secao vazia, texto identico ao historico.
+  const artigos = artigosEnabled()
+    ? `\n## Artigos\n\n- [Todos os artigos](${artigosIndexUrl()})\n${ARTIGOS.map((a) => `- [${a.title}](${artigoUrl(a.slug)}): ${a.description} Versão em Markdown: ${artigoMdUrl(a.slug)}\n`).join('')}\n`
+    : ''
   const body = `# Diagnóstico AEO e GEO · ${brand.name}
 
 > Ferramenta ${brand.id === 'salesclub' ? 'do' : 'da'} ${brand.name} que avalia se o site de uma empresa está preparado para ser encontrado e citado por buscadores e IAs generativas (ChatGPT, Gemini, Claude, Perplexity), comparado ao de um concorrente. Em português do Brasil.
@@ -26,7 +31,7 @@ A nota de 0 a 100 é uma avaliação técnica preliminar de prontidão (robots.t
 ## Páginas
 
 - [Teste grátis e informações](${base}${brand.id === 'vejaia' ? '/' : '/aeo-geo'}): página principal, com FAQ sobre AEO e GEO.
-${monitor ? `- [Monitor AEO e GEO](${base}/aeo-geo/monitor): assinatura mensal de acompanhamento da visibilidade em IAs, com FAQ.\n` : ''}
+${monitor ? `- [Monitor AEO e GEO](${base}/aeo-geo/monitor): assinatura mensal de acompanhamento da visibilidade em IAs, com FAQ.\n` : ''}${artigos}
 ## Sobre
 
 ${brand.name}: ${brand.tagline}. ${brand.id === 'salesclub' ? 'Consultoria em estruturação comercial.' : brand.partnership}

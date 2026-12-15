@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
       // A raiz do dominio da Veja-IA serve a LP do teste gratis; /aeo-geo continua valido (links e tokens antigos).
       beforeFiles: [
         { source: '/', destination: '/aeo-geo' },
+        // Espelho Markdown dos artigos: /artigos/<slug>.md -> route handler /artigos/<slug>/md.
+        { source: '/artigos/:slug.md', destination: '/artigos/:slug/md' },
         ...DREG_ROUTES.map((source) => ({ source, destination: '/aeo-geo/_indisponivel' })),
       ],
       afterFiles: [],

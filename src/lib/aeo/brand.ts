@@ -231,6 +231,7 @@ const VEJAIA: Brand = {
     tagline: '',
     legalLine: 'Controladora dos dados: MUDACAO CAPACITACAO LTDA, CNPJ 61.088.401/0001-30.',
     links: [
+      { label: 'Artigos sobre AEO e GEO', url: 'https://vejaia.com.br/artigos' },
       { label: 'Conheça a MudAção em mudacao.com.br', url: 'https://mudacao.com.br' },
       { label: 'Conheça o Sales Club em salesclub.com.br', url: 'https://salesclub.com.br' },
       { label: 'Política de Privacidade', url: 'https://mudacao.com.br/privacidade' },
