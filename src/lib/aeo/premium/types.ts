@@ -61,6 +61,12 @@ export interface EngineMeta {
 /** Tier dos motores: economic (padrao, modelos baratos) ou robust (modelos de topo, mais perto dos apps de consumo). */
 export type EngineTier = 'economic' | 'robust'
 
+/** Pergunta fixa fornecida no pedido (caminho interno/admin). `stage` opcional: padrao 'descoberta'. */
+export interface FixedQuestion {
+  text: string
+  stage?: Exclude<QuestionStage, 'marca'>
+}
+
 export interface JobState {
   profile?: Profile
   questions?: BuyerQuestion[]
@@ -73,6 +79,8 @@ export interface JobState {
   sentiment?: BrandSentiment[]
   /** Tier dos motores deste job. Ausente = 'economic' (todo caminho existente). Guardado no state: sem migracao. */
   engineTier?: EngineTier
+  /** Perguntas definidas pelo pedido (medicao recorrente): pulam a geracao por IA. Ausente = fluxo normal. */
+  fixedQuestions?: FixedQuestion[]
 }
 
 export interface StageUsage {
@@ -258,6 +266,8 @@ export interface ReportData {
   brands: { key: BrandKey; label: string; host: string }[]
   /** "O que as IAs dizem sobre as marcas" (perguntas diretas). Ausente em relatorios antigos. */
   brandView?: BrandView[]
+  /** true so em jobs com perguntas fixas (definidas no pedido, nao geradas pela IA). Ausente nos demais. */
+  questionsFixed?: boolean
   /** Ordem de citacao por marca. Ausente em relatorios antigos (jobs sem `rank` nas respostas). */
   position?: PositionRow[]
   /** Sentimento e temas por marca. Ausente em relatorios antigos ou quando a etapa falhou. */

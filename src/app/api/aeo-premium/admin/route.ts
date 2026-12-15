@@ -81,6 +81,21 @@ const createSchema = z.object({
   competitors: z.array(z.string().trim().max(300)).min(1).max(3),
   pitch: z.string().trim().max(400).optional(),
   engineTier: z.enum(['economic', 'robust']).default('economic'),
+  // Perguntas fixas (medicao recorrente): pulam a geracao por IA e entram exatamente como dadas. 5 a 30, ate 300 caracteres cada.
+  // Item: texto ou {text, stage} (stage: descoberta|consideracao|comparacao|decisao; padrao descoberta).
+  questions: z
+    .array(
+      z.union([
+        z.string().trim().min(10, 'Cada pergunta fixa precisa ter ao menos 10 caracteres.').max(300, 'Cada pergunta fixa pode ter no máximo 300 caracteres.'),
+        z.object({
+          text: z.string().trim().min(10, 'Cada pergunta fixa precisa ter ao menos 10 caracteres.').max(300, 'Cada pergunta fixa pode ter no máximo 300 caracteres.'),
+          stage: z.enum(['descoberta', 'consideracao', 'comparacao', 'decisao']).optional(),
+        }),
+      ]),
+    )
+    .min(5, 'Perguntas fixas: informe de 5 a 30 perguntas.')
+    .max(30, 'Perguntas fixas: informe de 5 a 30 perguntas.')
+    .optional(),
 })
 
 async function createAdminJob(input: z.infer<typeof createSchema>) {
@@ -101,10 +116,11 @@ async function createAdminJob(input: z.infer<typeof createSchema>) {
     name: input.name, company: input.company, email: input.email.toLowerCase(), whatsapp: null, site_url: site,
     competitor_urls: rivals, pitch: input.pitch || null, lgpd: false, report_token: newToken(),
   })
-  await store.update(job.id, { state: { answers: {}, engineTier: input.engineTier } })
+  const fixedQuestions = input.questions?.map((q) => (typeof q === 'string' ? { text: q } : q))
+  await store.update(job.id, { state: { answers: {}, engineTier: input.engineTier, ...(fixedQuestions ? { fixedQuestions } : {}) } })
   const paid = await store.markPaid(job.id, { provider: 'admin', at: new Date().toISOString() })
   if (!paid) return NextResponse.json({ error: 'não foi possível ativar o job' }, { status: 500 })
-  return NextResponse.json({ ok: true, jobId: job.id, engineTier: input.engineTier, kicked: await kick(job.id), reportPath: `/aeo-geo/r/${job.report_token}` })
+  return NextResponse.json({ ok: true, jobId: job.id, engineTier: input.engineTier, fixedQuestions: input.questions?.length ?? 0, kicked: await kick(job.id), reportPath: `/aeo-geo/r/${job.report_token}` })
 }
 
 const actionSchema = z.object({

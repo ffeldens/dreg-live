@@ -292,7 +292,7 @@ export function renderReport(data: ReportData, o: RenderOpts): string {
     </div>
 
     ${h2('Placar: quem as IAs citam quando o comprador pergunta')}
-    ${small(`Perguntas reais de comprador feitas aos motores de IA. <b>Presença</b> = % das respostas que citam a marca. <b>Share of voice</b> = fatia da marca no total de citações entre as ${data.brands.length} marcas. Motores: ${engineLine(data)}.`)}
+    ${small(`Perguntas reais de comprador feitas aos motores de IA. <b>Presença</b> = % das respostas que citam a marca. <b>Share of voice</b> = fatia da marca no total de citações entre as ${data.brands.length} marcas. Motores: ${engineLine(data)}.${data.questionsFixed ? ' As perguntas foram definidas previamente para a medição recorrente (não geradas pela IA nesta rodada), o que permite comparar rodadas.' : ''}`)}
     ${scoreboard(data)}
     <div style="height:14px;"></div>
     ${perEngineTable(data)}

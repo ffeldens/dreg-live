@@ -132,24 +132,30 @@ async function stageExtract(job: JobRow, hard: AbortSignal) {
 
 async function stageQuestions(job: JobRow, hard: AbortSignal) {
   const p = job.state.profile!
-  const out = await internalLlm('questions', {
-    system: 'Você é um especialista em jornada de compra B2B/B2C no Brasil e responde SOMENTE com JSON válido.',
-    user: `Uma empresa de "${p.category}" vende assim: ${p.valueProp}\nPúblico: ${p.audience}\n\nGere 22 perguntas que um comprador potencial faria a uma IA (ChatGPT, Perplexity, Claude) enquanto procura resolver o problema que essa empresa resolve, da descoberta à comparação de fornecedores. Distribua: 7 de descoberta (entender o problema e as opções), 6 de consideracao (como escolher, critérios, preço), 5 de comparacao (melhores empresas/fornecedores, alternativas) e 4 de decisao (contratar, riscos, o que perguntar ao fornecedor).\nRegras: português do Brasil; escritas como uma pessoa digitaria; NUNCA cite nomes de empresas ou marcas; cada uma autossuficiente.\nJSON: {"questions":[{"text":"...","stage":"descoberta|consideracao|comparacao|decisao"}]}`,
-    maxTokens: 1800,
-    signal: sig(hard, 25_000),
-  })
-  track(job, 'questions', out)
-  const parsed = questionsSchema.parse(parseJson(out.text))
-  const seen = new Set<string>()
   const questions: BuyerQuestion[] = []
-  for (const q of parsed.questions) {
-    const k = q.text.toLowerCase().replace(/\W+/g, ' ').trim()
-    if (seen.has(k) || questions.length >= MAX_QUESTIONS) continue
-    seen.add(k)
-    const stage = STAGES.includes(q.stage as QuestionStage) ? (q.stage as QuestionStage) : 'descoberta'
-    questions.push({ id: questions.length + 1, text: q.text.trim().slice(0, 300), stage })
+  const fixed = job.state.fixedQuestions
+  if (fixed?.length) {
+    // Perguntas definidas no pedido (medicao recorrente): sem chamada de LLM, exatamente as fornecidas e na ordem dada.
+    for (const f of fixed) questions.push({ id: questions.length + 1, text: f.text.trim(), stage: f.stage && STAGES.includes(f.stage) ? f.stage : 'descoberta' })
+  } else {
+    const out = await internalLlm('questions', {
+      system: 'Você é um especialista em jornada de compra B2B/B2C no Brasil e responde SOMENTE com JSON válido.',
+      user: `Uma empresa de "${p.category}" vende assim: ${p.valueProp}\nPúblico: ${p.audience}\n\nGere 22 perguntas que um comprador potencial faria a uma IA (ChatGPT, Perplexity, Claude) enquanto procura resolver o problema que essa empresa resolve, da descoberta à comparação de fornecedores. Distribua: 7 de descoberta (entender o problema e as opções), 6 de consideracao (como escolher, critérios, preço), 5 de comparacao (melhores empresas/fornecedores, alternativas) e 4 de decisao (contratar, riscos, o que perguntar ao fornecedor).\nRegras: português do Brasil; escritas como uma pessoa digitaria; NUNCA cite nomes de empresas ou marcas; cada uma autossuficiente.\nJSON: {"questions":[{"text":"...","stage":"descoberta|consideracao|comparacao|decisao"}]}`,
+      maxTokens: 1800,
+      signal: sig(hard, 25_000),
+    })
+    track(job, 'questions', out)
+    const parsed = questionsSchema.parse(parseJson(out.text))
+    const seen = new Set<string>()
+    for (const q of parsed.questions) {
+      const k = q.text.toLowerCase().replace(/\W+/g, ' ').trim()
+      if (seen.has(k) || questions.length >= MAX_QUESTIONS) continue
+      seen.add(k)
+      const stage = STAGES.includes(q.stage as QuestionStage) ? (q.stage as QuestionStage) : 'descoberta'
+      questions.push({ id: questions.length + 1, text: q.text.trim().slice(0, 300), stage })
+    }
+    if (questions.length < 8) throw new Error('perguntas insuficientes')
   }
-  if (questions.length < 8) throw new Error('perguntas insuficientes')
   // Perguntas diretas de marca (stage 'marca'): 2 para o cliente, 1 por concorrente. Fora do share of voice.
   const cat = p.category
   const mine = p.brands.find((b) => b.key === 'client')!
@@ -246,7 +252,7 @@ async function stageReport(job: JobRow, hard: AbortSignal) {
   }
   const [brandSummaries, sentiment] = await Promise.all([summarizeBrands(job, hard), analyzeSentiment(job, hard)])
   checkCap(job)
-  job.report = buildReport({ company: job.company, profile: profile!, questions, engines, answers, technical, contentPlan, brandSummaries, sentiment })
+  job.report = buildReport({ company: job.company, profile: profile!, questions, engines, answers, technical, contentPlan, brandSummaries, sentiment, questionsFixed: !!job.state.fixedQuestions?.length })
   job.stage = 'deliver'
 }
 

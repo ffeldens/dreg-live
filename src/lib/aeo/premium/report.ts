@@ -18,6 +18,8 @@ export interface BuildInput {
   /** sentimento e temas por marca (etapa opcional) */
   sentiment?: BrandSentiment[]
   generatedAt?: string
+  /** perguntas definidas no pedido (nao geradas pela IA): registrado no relatorio */
+  questionsFixed?: boolean
 }
 
 // A IA admitindo que nao conhece a marca (ou resposta generica) e um achado.
@@ -248,6 +250,7 @@ export function buildReport(input: BuildInput): ReportData {
     host: client.host,
     summary,
     profile: { valueProp: profile.valueProp, audience: profile.audience, category: profile.category },
+    ...(input.questionsFixed ? { questionsFixed: true } : {}),
     engines,
     totalAnswers: all.length,
     failedAnswers: failed,
