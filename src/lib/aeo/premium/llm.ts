@@ -1,6 +1,6 @@
 import 'server-only'
 import { flag, num } from './config'
-import type { EngineId, EngineMeta } from './types'
+import type { EngineId, EngineMeta, EngineTier } from './types'
 
 /**
  * Adaptadores dos motores de IA. Cada motor so e habilitado se a respectiva
@@ -34,6 +34,7 @@ const PRICES: Array<{ re: RegExp; inp: number; out: number }> = [
   { re: /haiku/i, inp: 0.1, out: 0.5 }, // Haiku 5.5, ate 100K tokens de prompt
   { re: /claude/i, inp: 3, out: 15 },
   { re: /gpt-4\.1-mini|gpt-.*mini/i, inp: 0.4, out: 1.6 },
+  { re: /^gpt-4\.1$/i, inp: 2, out: 8 },
   { re: /gpt/i, inp: 2.5, out: 10 },
   { re: /sonar-pro/i, inp: 3, out: 15 },
   { re: /sonar/i, inp: 1, out: 1 },
@@ -239,26 +240,45 @@ async function callGemini(model: string, o: CallOpts, search: boolean): Promise<
 
 // ---------------------------------------------------------------- motores
 
-/** Motores habilitados (key presente) e a configuracao de busca web de cada um. */
-export function enabledEngines(): EngineMeta[] {
+/** Normaliza o tier vindo de fora (job antigo, JSON do admin): qualquer valor que nao seja 'robust' e economic. */
+export const asTier = (t: unknown): EngineTier => (t === 'robust' ? 'robust' : 'economic')
+
+/**
+ * Modelos do tier robusto, todos configuraveis por env (os defaults sao a familia de topo de cada provedor;
+ * confira com GET /api/aeo-premium/admin?health=1&tier=robust, que testa cada ID com a key real).
+ */
+export const ROBUST_MODELS = {
+  chatgpt: () => process.env.AEO_OPENAI_MODEL_ROBUST || 'gpt-4.1',
+  perplexity: () => process.env.AEO_PERPLEXITY_MODEL_ROBUST || 'sonar-pro',
+  claude: () => process.env.AEO_ANTHROPIC_MODEL_ROBUST || 'claude-sonnet-5-5',
+  gemini: () => process.env.AEO_GEMINI_MODEL_ROBUST || 'gemini-3.5-pro',
+}
+
+/**
+ * Motores habilitados (key presente) e a configuracao de busca web de cada um.
+ * Sem argumento (ou 'economic') o resultado e exatamente o historico.
+ */
+export function enabledEngines(tier: EngineTier = 'economic'): EngineMeta[] {
   const m = mock()
+  const robust = tier === 'robust'
   const out: EngineMeta[] = []
   if (m || process.env.OPENAI_API_KEY) {
     out.push({
       id: 'chatgpt',
       label: 'ChatGPT',
-      model: process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini',
-      search: flag('AEO_SEARCH_OPENAI', false),
+      model: robust ? ROBUST_MODELS.chatgpt() : process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini',
+      // Robusto: Responses API com web_search_preview (como o ChatGPT de consumo), salvo AEO_SEARCH_OPENAI_ROBUST=0.
+      search: robust ? flag('AEO_SEARCH_OPENAI_ROBUST', true) : flag('AEO_SEARCH_OPENAI', false),
     })
   }
   if (m || process.env.PERPLEXITY_API_KEY) {
-    out.push({ id: 'perplexity', label: 'Perplexity', model: process.env.AEO_PERPLEXITY_MODEL || 'sonar', search: true })
+    out.push({ id: 'perplexity', label: 'Perplexity', model: robust ? ROBUST_MODELS.perplexity() : process.env.AEO_PERPLEXITY_MODEL || 'sonar', search: true })
   }
   if (m || process.env.ANTHROPIC_API_KEY) {
     out.push({
       id: 'claude',
       label: 'Claude',
-      model: process.env.AEO_ANTHROPIC_MODEL || 'claude-haiku-5-5',
+      model: robust ? ROBUST_MODELS.claude() : process.env.AEO_ANTHROPIC_MODEL || 'claude-haiku-5-5',
       search: flag('AEO_SEARCH_ANTHROPIC', false),
     })
   }
@@ -266,7 +286,7 @@ export function enabledEngines(): EngineMeta[] {
     out.push({
       id: 'gemini',
       label: 'Gemini',
-      model: process.env.AEO_GEMINI_MODEL || 'gemini-3.5-flash-lite',
+      model: robust ? ROBUST_MODELS.gemini() : process.env.AEO_GEMINI_MODEL || 'gemini-3.5-flash-lite',
       search: flag('AEO_SEARCH_GEMINI', true),
     })
   }
@@ -431,19 +451,21 @@ export interface EngineHealth {
 }
 
 /** Chamada minima (sem busca web) a cada motor com key: confere key/modelo sem queimar um job. */
-export async function healthCheck(): Promise<EngineHealth[]> {
+export async function healthCheck(tier: EngineTier = 'economic'): Promise<EngineHealth[]> {
   const present: Record<EngineId, boolean> = {
     chatgpt: !!envKey('OPENAI_API_KEY'),
     perplexity: !!envKey('PERPLEXITY_API_KEY'),
     claude: !!envKey('ANTHROPIC_API_KEY'),
     gemini: !!envKey('GEMINI_API_KEY'),
   }
-  const models: Record<EngineId, string> = {
-    chatgpt: process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini',
-    perplexity: process.env.AEO_PERPLEXITY_MODEL || 'sonar',
-    claude: process.env.AEO_ANTHROPIC_MODEL || 'claude-haiku-5-5',
-    gemini: process.env.AEO_GEMINI_MODEL || 'gemini-3.5-flash-lite',
-  }
+  const models: Record<EngineId, string> = tier === 'robust'
+    ? { chatgpt: ROBUST_MODELS.chatgpt(), perplexity: ROBUST_MODELS.perplexity(), claude: ROBUST_MODELS.claude(), gemini: ROBUST_MODELS.gemini() }
+    : {
+        chatgpt: process.env.AEO_OPENAI_MODEL || 'gpt-4.1-mini',
+        perplexity: process.env.AEO_PERPLEXITY_MODEL || 'sonar',
+        claude: process.env.AEO_ANTHROPIC_MODEL || 'claude-haiku-5-5',
+        gemini: process.env.AEO_GEMINI_MODEL || 'gemini-3.5-flash-lite',
+      }
   return Promise.all(
     (Object.keys(models) as EngineId[]).map(async (engine): Promise<EngineHealth> => {
       const model = models[engine]

@@ -58,6 +58,9 @@ export interface EngineMeta {
   search: boolean
 }
 
+/** Tier dos motores: economic (padrao, modelos baratos) ou robust (modelos de topo, mais perto dos apps de consumo). */
+export type EngineTier = 'economic' | 'robust'
+
 export interface JobState {
   profile?: Profile
   questions?: BuyerQuestion[]
@@ -68,6 +71,8 @@ export interface JobState {
   pricing?: { code: string | null; cents: number; fullCents: number }
   /** Sentimento e temas por marca (1 chamada de LLM). Opcional: ausente em jobs antigos e quando a etapa falha. */
   sentiment?: BrandSentiment[]
+  /** Tier dos motores deste job. Ausente = 'economic' (todo caminho existente). Guardado no state: sem migracao. */
+  engineTier?: EngineTier
 }
 
 export interface StageUsage {

@@ -8,7 +8,7 @@ import { buildBrand, detectMentions, norm, GENERIC } from './brands'
 import { costCapUsd, usdBrl } from './config'
 import { isMonitorJob, sendMonitorReportEmail } from '../monitor/email'
 import { sendCustomerFailureEmail, sendInternalAlert, sendPremiumReportEmail } from './email'
-import { abortedCostEstimate, askEngine, enabledEngines, isTimeoutError, hasAnyLlm, internalLlm, parseJson, tokenCostUsd, type LlmOut } from './llm'
+import { abortedCostEstimate, askEngine, asTier, enabledEngines, isTimeoutError, hasAnyLlm, internalLlm, parseJson, tokenCostUsd, type LlmOut } from './llm'
 import { aggregateSentiment, buildSentimentBlocks, collectPassages, sentimentPrompt, SENTIMENT_SYSTEM } from './sentiment'
 import { buildReport, answerKey, brandExcerpt, pickBrandAnswer } from './report'
 import { fetchBrief } from './site-text'
@@ -159,7 +159,7 @@ async function stageQuestions(job: JobRow, hard: AbortSignal) {
     ...p.brands.filter((b) => b.key !== 'client').map((b) => ({ brand: b.key, text: `A ${b.label} faz um bom trabalho de ${cat}?` })),
   ]
   for (const d of direct) questions.push({ id: questions.length + 1, text: d.text.slice(0, 300), stage: 'marca', brand: d.brand })
-  const engines = enabledEngines()
+  const engines = enabledEngines(asTier(job.state.engineTier))
   job.state.questions = questions
   job.state.engines = engines
   job.engines = engines.map((e) => e.id)

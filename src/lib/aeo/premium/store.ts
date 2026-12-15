@@ -135,7 +135,7 @@ class SupabaseStore implements JobStore {
   }
   async statsRows() {
     const out: StatRow[] = []
-    const cols = 'id,created_at,updated_at,status,stage,company,site_url,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,paid_at,finished_at,report_token,payment_ref,pricing:state->pricing'
+    const cols = 'id,created_at,updated_at,status,stage,company,site_url,attempts,error,tokens_in,tokens_out,cost_usd,cost_brl,usage_by_stage,paid_at,finished_at,report_token,payment_ref,pricing:state->pricing,engineTier:state->>engineTier'
     let withBrand = true
     // PostgREST limita a resposta (1000 linhas): pagina ate acabar.
     for (let from = 0; from < 20_000; from += 1000) {
@@ -268,7 +268,7 @@ class MemoryStore implements JobStore {
     return [...mem().jobs.values()].filter((r) => r.email === email.toLowerCase() && r.state.pricing?.cents === 0).length
   }
   async statsRows() {
-    return [...mem().jobs.values()].map((r) => ({ ...structuredClone(r), brand: rowBrand(r), pricing: r.state.pricing ?? null }) as unknown as StatRow)
+    return [...mem().jobs.values()].map((r) => ({ ...structuredClone(r), brand: rowBrand(r), pricing: r.state.pricing ?? null, engineTier: r.state.engineTier ?? null }) as unknown as StatRow)
   }
   async leadStats() {
     return { dates: [], total: 0 }

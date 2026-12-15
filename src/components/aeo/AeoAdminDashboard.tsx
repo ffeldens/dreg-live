@@ -319,13 +319,14 @@ export function AeoAdminDashboard() {
       <Card title="Últimos 20 pedidos">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="text-mute"><tr><th className="py-1">Data</th><th>Site</th><th>Status</th><th>Custo</th><th>Tokens (in/out)</th><th>Código</th><th>Relatório</th></tr></thead>
+            <thead className="text-mute"><tr><th className="py-1">Data</th><th>Site</th><th>Status</th><th>Tier</th><th>Custo</th><th>Tokens (in/out)</th><th>Código</th><th>Relatório</th></tr></thead>
             <tbody>
               {data.latest.map((j) => (
                 <tr key={j.id} className="border-t border-ink-line">
                   <td className="py-1.5 pr-2 whitespace-nowrap">{dt(j.createdAt)}</td>
                   <td className="pr-2">{j.site}</td>
                   <td className="pr-2">{STATUS[j.status] ?? j.status}</td>
+                  <td className="pr-2">{j.tier === 'robust' ? 'robusto' : 'econômico'}</td>
                   <td className="pr-2 whitespace-nowrap">{brl(j.costBrl)}</td>
                   <td className="pr-2 whitespace-nowrap">{j.tokensIn.toLocaleString('pt-BR')} / {j.tokensOut.toLocaleString('pt-BR')}</td>
                   <td className="pr-2">{j.promo ?? ''}</td>

@@ -6,11 +6,12 @@ import { buildDashboard, buildMonitorDashboard } from '@/lib/aeo/premium/dashboa
 import { activateJob } from '@/lib/aeo/premium/activate'
 import { isAdmin } from '@/lib/aeo/premium/auth'
 import { sendPremiumReportEmail } from '@/lib/aeo/premium/email'
-import { healthCheck } from '@/lib/aeo/premium/llm'
+import { asTier, healthCheck } from '@/lib/aeo/premium/llm'
 import { deletePdf } from '@/lib/aeo/premium/pdf-cache'
 import { kick } from '@/lib/aeo/premium/kick'
 import { processJob } from '@/lib/aeo/premium/pipeline'
 import { getStore, newToken } from '@/lib/aeo/premium/store'
+import { normalizeSiteInput, UnsafeUrlError } from '@/lib/aeo/url-safety'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -24,7 +25,8 @@ export async function GET(req: Request) {
   const id = url.searchParams.get('job')
   // ?health=1: testa cada API key com uma chamada minima (custo de centavos), sem criar job.
   if (url.searchParams.get('health') === '1') {
-    const engines = await healthCheck()
+    // ?tier=robust testa os IDs do tier robusto (AEO_*_MODEL_ROBUST); padrao: economic.
+    const engines = await healthCheck(asTier(url.searchParams.get('tier')))
     const stripe = !!(process.env.STRIPE_SECRET_KEY || '').trim()
     return NextResponse.json({ ok: engines.filter((e) => e.configured).every((e) => e.ok), engines, stripeConfigured: stripe })
   }
@@ -63,9 +65,46 @@ export async function GET(req: Request) {
     const j = await store.get(id)
     if (!j) return NextResponse.json({ error: 'job não encontrado' }, { status: 404 })
     const { state: _s, report, ...rest } = j
-    return NextResponse.json({ ...rest, hasReport: !!report, pricing: _s?.pricing ?? null })
+    return NextResponse.json({ ...rest, hasReport: !!report, pricing: _s?.pricing ?? null, engineTier: asTier(_s?.engineTier) })
   }
   return NextResponse.json({ jobs: await store.list(30) })
+}
+
+// Cria um job ja pago, so por esta rota admin (nunca na UI publica): sonda comparativa, caso de teste, cortesia interna.
+// Nao posta lead no site do Sales Club. O relatorio e enviado ao e-mail informado.
+const createSchema = z.object({
+  action: z.literal('create'),
+  name: z.string().trim().min(2).max(120),
+  company: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(200),
+  siteUrl: z.string().trim().min(3).max(300),
+  competitors: z.array(z.string().trim().max(300)).min(1).max(3),
+  pitch: z.string().trim().max(400).optional(),
+  engineTier: z.enum(['economic', 'robust']).default('economic'),
+})
+
+async function createAdminJob(input: z.infer<typeof createSchema>) {
+  let site: string
+  const rivals: string[] = []
+  try {
+    site = normalizeSiteInput(input.siteUrl).hostname
+    for (const c of input.competitors.filter(Boolean)) {
+      const h = normalizeSiteInput(c).hostname
+      if (h !== site && !rivals.includes(h)) rivals.push(h)
+    }
+  } catch (err) {
+    return NextResponse.json({ error: `Confira as URLs: ${err instanceof UnsafeUrlError ? err.message : 'URL inválida.'}` }, { status: 400 })
+  }
+  if (!rivals.length) return NextResponse.json({ error: 'Informe pelo menos 1 concorrente diferente do site.' }, { status: 400 })
+  const store = getStore()
+  const job = await store.create({
+    name: input.name, company: input.company, email: input.email.toLowerCase(), whatsapp: null, site_url: site,
+    competitor_urls: rivals, pitch: input.pitch || null, lgpd: false, report_token: newToken(),
+  })
+  await store.update(job.id, { state: { answers: {}, engineTier: input.engineTier } })
+  const paid = await store.markPaid(job.id, { provider: 'admin', at: new Date().toISOString() })
+  if (!paid) return NextResponse.json({ error: 'não foi possível ativar o job' }, { status: 500 })
+  return NextResponse.json({ ok: true, jobId: job.id, engineTier: input.engineTier, kicked: await kick(job.id), reportPath: `/aeo-geo/r/${job.report_token}` })
 }
 
 const actionSchema = z.object({
@@ -82,7 +121,13 @@ const actionSchema = z.object({
  */
 export async function POST(req: Request) {
   if (!isAdmin(req)) return unauthorized()
-  const parsed = actionSchema.safeParse(await req.json().catch(() => null))
+  const raw = await req.json().catch(() => null)
+  if ((raw as { action?: unknown } | null)?.action === 'create') {
+    const c = createSchema.safeParse(raw)
+    if (!c.success) return NextResponse.json({ error: c.error.issues[0]?.message ?? 'dados inválidos' }, { status: 400 })
+    return createAdminJob(c.data)
+  }
+  const parsed = actionSchema.safeParse(raw)
   if (!parsed.success) return NextResponse.json({ error: 'use {action, jobId}' }, { status: 400 })
   const { action, jobId, stage } = parsed.data
   const store = getStore()

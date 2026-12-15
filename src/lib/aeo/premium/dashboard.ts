@@ -31,6 +31,8 @@ export interface StatRow {
   /** gravado na ativacao: provider 'stripe' (webhook, com amount_total), 'admin' (mark_paid) ou 'promo' (codigo de preco 0). */
   payment_ref: { provider?: string; amount_total?: number | null; subscription_id?: string; livemode?: boolean } | null
   pricing: { code: string | null; cents: number; fullCents: number } | null
+  /** tier dos motores (state.engineTier); ausente = economic */
+  engineTier?: 'economic' | 'robust' | null
   /** marca do job (migracao 0010); linhas antigas = 'salesclub' */
   brand?: 'salesclub' | 'vejaia'
 }
@@ -185,6 +187,7 @@ export function buildDashboard(rows: StatRow[], leadDates: string[], now = new D
       id: j.id, createdAt: j.created_at, company: j.company, site: j.site_url, status: j.status,
       costUsd: r4(n(j.cost_usd)), costBrl: r2(n(j.cost_brl)),
       tokensIn: n(j.tokens_in), tokensOut: n(j.tokens_out),
+      tier: j.engineTier === 'robust' ? 'robust' : 'economic',
       promo: j.pricing?.code ?? (j.pricing ? 'cheio' : null),
       priceCents: j.pricing ? n(j.pricing.cents) : null,
       reportPath: j.status === 'done' ? `/aeo-geo/r/${j.report_token}` : null,
