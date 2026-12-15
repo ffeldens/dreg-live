@@ -25,7 +25,11 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic' // a flag e lida em runtime: ligar/desligar a env nao exige novo build
 
 function jsonLd() {
-  const provider = { '@type': 'Organization', name: getBrand().name, url: getBrand().siteUrl }
+  const b = getBrand()
+  const provider = {
+    '@type': 'Organization', name: b.name, url: b.siteUrl,
+    ...(b.id === 'vejaia' && b.assets ? { logo: `${b.siteUrl}${b.assets.icon512}` } : {}),
+  }
   return {
     '@context': 'https://schema.org',
     '@graph': [

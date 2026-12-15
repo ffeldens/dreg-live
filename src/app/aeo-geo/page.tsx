@@ -10,7 +10,8 @@ import { monitorEnabled } from '@/lib/aeo/monitor/config'
 import { monitorPrice } from '@/lib/aeo/monitor/content'
 import { CHECKS, faq, LP_DESCRIPTION, LP_TITLE, PREMIUM_ITEMS, STEPS } from '@/lib/aeo/lp/content'
 
-const URL_LP = `${siteBase()}/aeo-geo`
+// Na Veja-IA a LP e a raiz do dominio (rewrite / -> /aeo-geo): canonical na raiz. Sales Club: historico.
+const URL_LP = getBrand().id === 'vejaia' ? `${siteBase()}/` : `${siteBase()}/aeo-geo`
 
 // O layout raiz marca noindex (app de palco); esta LP e a unica rota publica indexavel.
 export const metadata: Metadata = {
@@ -23,7 +24,11 @@ export const metadata: Metadata = {
 }
 
 function jsonLd(premium: boolean) {
-  const provider = { '@type': 'Organization', name: getBrand().name, url: getBrand().siteUrl }
+  const b = getBrand()
+  const provider = {
+    '@type': 'Organization', name: b.name, url: b.siteUrl,
+    ...(b.id === 'vejaia' && b.assets ? { logo: `${b.siteUrl}${b.assets.icon512}` } : {}),
+  }
   const offer = (name: string, price: string, url: string) => ({
     '@type': 'Offer', name, price, priceCurrency: 'BRL', url, availability: 'https://schema.org/InStock',
   })

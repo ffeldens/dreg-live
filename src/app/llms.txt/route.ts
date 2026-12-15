@@ -25,7 +25,7 @@ A nota de 0 a 100 é uma avaliação técnica preliminar de prontidão (robots.t
 
 ## Páginas
 
-- [Teste grátis e informações](${base}/aeo-geo): página principal, com FAQ sobre AEO e GEO.
+- [Teste grátis e informações](${base}${brand.id === 'vejaia' ? '/' : '/aeo-geo'}): página principal, com FAQ sobre AEO e GEO.
 ${monitor ? `- [Monitor AEO e GEO](${base}/aeo-geo/monitor): assinatura mensal de acompanhamento da visibilidade em IAs, com FAQ.\n` : ''}
 ## Sobre
 
