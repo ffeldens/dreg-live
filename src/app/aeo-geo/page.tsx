@@ -9,6 +9,7 @@ import { getBrand } from '@/lib/aeo/brand'
 import { monitorEnabled } from '@/lib/aeo/monitor/config'
 import { monitorPrice } from '@/lib/aeo/monitor/content'
 import { CHECKS, faq, LP_DESCRIPTION, LP_TITLE, PREMIUM_ITEMS, STEPS } from '@/lib/aeo/lp/content'
+import { VejaiaLanding } from '@/components/vejaia/VejaiaLanding'
 
 // Na Veja-IA a LP e a raiz do dominio (rewrite / -> /aeo-geo): canonical na raiz. Sales Club: historico.
 const URL_LP = getBrand().id === 'vejaia' ? `${siteBase()}/` : `${siteBase()}/aeo-geo`
@@ -65,6 +66,17 @@ export default function AeoGeoPage() {
   const premium = premiumEnabled()
   const monitor = monitorEnabled()
   const price = formatBRL(premiumPriceCents())
+  // Veja-IA: LP de conversao propria (cabecalho fixo, formulario em 2 etapas, planos lado a lado). Sales Club: layout historico abaixo.
+  if (getBrand().id === 'vejaia') {
+    return (
+      <>
+        <MetaPixel />
+        <UtmCapture />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(premium)).replace(/</g, '\\u003c') }} />
+        <VejaiaLanding premium={premium} monitor={monitor} />
+      </>
+    )
+  }
   return (
     <main>
       <MetaPixel />

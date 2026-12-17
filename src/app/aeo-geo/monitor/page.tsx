@@ -1,7 +1,12 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { BrandFooter } from '@/components/aeo/BrandFooter'
 import { BrandMark } from '@/components/aeo/BrandMark'
+import { SiteHeader } from '@/components/vejaia/SiteHeader'
+import { MobileCtaBar } from '@/components/vejaia/MobileCtaBar'
+import { premiumEnabled } from '@/lib/aeo/premium/config'
+import { planPrices } from '@/lib/aeo/lp/vejaia'
 import { MetaPixel } from '@/components/aeo/MetaPixel'
 import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { PremiumForm } from '@/components/aeo/PremiumForm'
@@ -75,11 +80,12 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
   if (!monitorEnabled()) notFound()
   const sp = await searchParams
   const price = monitorPrice()
+  const vejaia = getBrand().id === 'vejaia'
   return (
-    <main>
+    <main className={vejaia ? 'pb-16 md:pb-0' : undefined}>
       <MetaPixel />
       <UtmCapture />
-      <BrandMark />
+      {vejaia ? <SiteHeader cta={{ label: 'Assinar', href: '#assinar' }} /> : <BrandMark />}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd()).replace(/</g, '\\u003c') }} />
 
       <header className={`${wrap} pb-10 pt-12`}>
@@ -132,6 +138,12 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
           <p className="mb-3 text-sm text-paper/90">Dois relatórios avulsos custam {twoSingleReports()}. No Monitor, por {price} você tem a medição todo mês sem refazer o pedido, o histórico para comparar e o alerta de ultrapassagem.</p>
           <p className="text-xs text-mute">Cobrança recorrente mensal no cartão, até você cancelar. Sem fidelidade e sem multa.</p>
         </div>
+        {vejaia && (
+          <p className="mt-3 text-sm text-paper/80">
+            Ainda não conhece a Veja-IA? <Link className="underline" href="/#teste" prefetch={false}>Faça o teste grátis</Link>.
+            {premiumEnabled() && <> Quer começar por uma medição? <a className="underline" href="/aeo-geo/premium">Relatório de {planPrices().premium}</a>.</>}
+          </p>
+        )}
         <p className="mt-3 text-xs text-mute">As respostas das IAs variam de uma consulta para outra. Cada relatório é uma fotografia do momento em que foi gerado e não garante posição futura.</p>
       </section>
 
@@ -161,6 +173,7 @@ export default async function MonitorPage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
+      {vejaia && <MobileCtaBar targetId="assinar" label={`Assinar por ${price} ao mês`} />}
       <BrandFooter page="monitor" extraLinks={[{ label: 'Teste grátis do seu site', url: '/aeo-geo' }]} />
     </main>
   )

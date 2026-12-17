@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { BrandFooter } from '@/components/aeo/BrandFooter'
-import { BrandMark } from '@/components/aeo/BrandMark'
+import { SiteHeader } from '@/components/vejaia/SiteHeader'
 import { Markdown } from '@/components/artigos/Markdown'
 import { getBrand } from '@/lib/aeo/brand'
 import { monitorEnabled } from '@/lib/aeo/monitor/config'
@@ -84,7 +84,7 @@ export default async function ArtigoPage({ params }: Props) {
 
   return (
     <main>
-      <BrandMark />
+      <SiteHeader cta={{ label: 'Teste grátis', href: '/#teste' }} showMonitor={monitorEnabled()} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
       <article className={`${wrap} pb-10 pt-8`}>
         <nav aria-label="Trilha" className="mb-4 text-xs text-mute">

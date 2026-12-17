@@ -45,6 +45,15 @@
     --font-heebo: 'Inter';
   }
 
+  html[data-brand='vejaia'] {
+    scroll-behavior: smooth;
+  }
+
+  html[data-brand='vejaia'] .vj-display {
+    font-family: 'Space Grotesk', var(--font-heebo), system-ui, sans-serif;
+    font-weight: 700;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
   }

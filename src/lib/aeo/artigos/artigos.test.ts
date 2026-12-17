@@ -111,7 +111,7 @@ describe('artigos: so na marca vejaia', () => {
     expect(t).not.toMatch(DASH)
   })
 
-  it('sitemap vejaia: LP, listagem e artigos, todos com lastmod; salesclub continua sem lastmod nem artigos', () => {
+  it('sitemap vejaia: LP, exemplo, listagem e artigos, todos com lastmod; salesclub continua sem lastmod nem artigos', () => {
     process.env.AEO_MONITOR_ENABLED = '1'
     const sc = sitemap()
     expect(sc.every((s) => s.lastModified === undefined)).toBe(true)
@@ -120,7 +120,7 @@ describe('artigos: so na marca vejaia', () => {
     const vj = sitemap()
     const urls = vj.map((s) => s.url)
     expect(urls).toEqual([
-      'https://vejaia.com.br/', 'https://vejaia.com.br/aeo-geo/monitor', 'https://vejaia.com.br/artigos',
+      'https://vejaia.com.br/', 'https://vejaia.com.br/exemplo', 'https://vejaia.com.br/aeo-geo/monitor', 'https://vejaia.com.br/artigos',
       ...ARTIGOS.map((a) => `https://vejaia.com.br/artigos/${a.slug}`),
     ])
     for (const s of vj) expect(String(s.lastModified)).toMatch(/^\d{4}-\d{2}-\d{2}$/)

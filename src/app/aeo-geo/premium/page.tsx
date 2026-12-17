@@ -4,6 +4,7 @@ import { UtmCapture } from '@/components/aeo/UtmCapture'
 import { PremiumForm } from '@/components/aeo/PremiumForm'
 import { getBrand } from '@/lib/aeo/brand'
 import { formatBRL, premiumEnabled, premiumPriceCents } from '@/lib/aeo/premium/config'
+import { GUARANTEE } from '@/lib/aeo/lp/vejaia'
 
 export const metadata: Metadata = {
   title: `Relatório Premium AEO e GEO · ${getBrand().name}`,
@@ -48,6 +49,9 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
       </ul>
       <p className="mb-1 text-lg font-bold text-paper">{price}</p>
       <p className="mb-1 text-xs text-mute">{`Tem um código ${getBrand().promoOwner}? Use no campo`} &quot;Código promocional&quot; do formulário.</p>
+      {getBrand().id === 'vejaia' && (
+        <p className="mb-3 rounded-lg border border-brand-vivid/40 bg-brand/10 p-3 text-sm font-semibold text-paper-pure">{GUARANTEE}</p>
+      )}
       <p className="mb-6 text-xs text-mute">Pagamento único e seguro (Stripe). Relatório gerado automaticamente e enviado ao seu e-mail em alguns minutos.</p>
       {sp.cancelado && <p className="mb-4 text-sm text-brand-vivid">Pagamento não concluído. Você pode preencher e tentar de novo.</p>}
       <PremiumForm price={price} />

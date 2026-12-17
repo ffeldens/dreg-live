@@ -21,7 +21,8 @@ const schema = z.object({
   whatsapp: z
     .string()
     .transform((v) => v.replace(/\D/g, ''))
-    .refine((v) => /^\d{10,11}$/.test(v), 'WhatsApp inválido (informe DDD e número).'),
+    // Veja-IA: WhatsApp opcional (vazio passa). Sales Club: obrigatorio, como sempre.
+    .refine((v) => /^\d{10,11}$/.test(v) || (v === '' && getBrand().id === 'vejaia'), 'WhatsApp inválido (informe DDD e número).'),
   siteUrl: z.string().trim().min(3).max(300),
   competitorUrl: z.string().trim().min(3).max(300),
   lgpd: z.literal(true, { errorMap: () => ({ message: 'É preciso aceitar o contato.' }) }),
@@ -166,7 +167,7 @@ export async function POST(req: Request) {
       name: input.name,
       company: input.company,
       email: input.email,
-      whatsapp: input.whatsapp,
+      whatsapp: input.whatsapp || null,
       site_url: mineUrl.hostname,
       competitor_url: rivalUrl.hostname,
       scores,
