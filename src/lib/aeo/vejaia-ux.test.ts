@@ -44,8 +44,11 @@ describe('LP Veja-IA: conversao (so BRAND=vejaia)', () => {
   it('/exemplo (vejaia): relatorio real anonimizado, sem nome de concorrente real e sem travessao', () => {
     process.env.BRAND = 'vejaia'
     const h = html(ExemploPage())
-    expect(h).toContain('Relatório real, concorrentes anonimizados')
+    expect(h).toContain('Relatório real de dezembro/2026; concorrentes anonimizados')
+    expect(h).toContain('Relatório real; todas as marcas anonimizadas')
+    for (const t of ['Mercado em vácuo', 'Visibilidade desigual', 'Disputa de posição', 'Grande varejista de moda', 'Banco digital âncora', 'MudAção']) expect(h).toContain(t)
     expect(h).toContain('Concorrente A')
+    expect(h).toContain('href="/#teste"')
     expect(h.split('<footer')[0]).not.toMatch(/salesclub|Sales Club/i) // corpo do relatorio: concorrente so como "Concorrente A"
     expect(h).not.toMatch(/[\u2013\u2014]/)
   })
